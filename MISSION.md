@@ -1,7 +1,7 @@
 # Mission: Master Symfony 7 by Migrating CRM Bệnh viện JW
 
 ## Why
-Migrate the hospital's internal WordPress CRM (`crm-benhvienjw-com`) into a production-ready Symfony 7.4 application in `/Users/antonio/symfony-php/crm-benhvienjw` while deeply understanding both how Symfony 7 works end-to-end and why the existing WordPress codebase used advanced OOP patterns (PSR-4 services, value objects, backed enums, custom DI containers, and capability/department guards).
+Migrate the hospital's internal WordPress CRM (`crm.benhvienjw.com`) into a production-ready Symfony 7.4 application in `D:\symfony\crm-benhvienjw-symfony` while deeply understanding both how Symfony 7 works end-to-end and why the existing WordPress codebase used advanced OOP patterns (PSR-4 services, value objects, backed enums, custom DI containers, and capability/department guards).
 
 ## Success looks like
 - Scaffold, configure, and run the Symfony 7.4 LTS application locally using Symfony CLI, `HttpKernel`, autowired services, and environment configuration.

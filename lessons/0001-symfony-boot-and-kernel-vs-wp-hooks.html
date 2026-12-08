@@ -1,121 +1,449 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lesson 0001 — Symfony Boot &amp; HttpKernel vs WordPress Hooks</title>
-  <link rel="stylesheet" href="../assets/style.css">
-</head>
-<body>
-  <main class="page">
-    <nav class="course-nav no-print">
-      <div>
-        <span class="meta-pill">Lesson 0001</span>
-        <span class="meta-pill">~60 min</span>
-      </div>
-      <div>
-        <a href="../reference/01-wp-to-symfony-architecture-map.html">Reference 01: Architecture Map</a>
-      </div>
-    </nav>
-
-    <header>
-      <h1>Symfony Boot &amp; HttpKernel vs WordPress Hooks</h1>
-      <p class="subtitle">How Symfony 7.4 replaces <code>plugins_loaded</code>, <code>Plugin::get_container()</code>, and <code>template_redirect</code> with a compiled Service Container and an event-driven <code>Request</code> → <code>Response</code> pipeline.</p>
-    </header>
-
-    <div class="callout win">
-      <div class="callout-title">Today's Tangible Win</div>
-      <p style="margin-bottom:0;">By the end of this lesson, you will scaffold a working <strong>Symfony 7.4 LTS</strong> application in this repo alongside your teaching files, inspect its live Dependency Injection container and <code>kernel.request</code> listeners from the terminal, and map every step back to <code>crm-benhvienjw-com</code>.</p>
-    </div>
-
-    <div class="callout source">
-      <div class="callout-title">Primary Sources</div>
-      <p style="margin-bottom:0;">Read alongside <a href="https://symfony.com/doc/7.4/components/http_kernel.html" target="_blank" rel="noopener">The HttpKernel Component (Symfony 7.4)</a> and <a href="https://symfony.com/doc/7.4/setup.html" target="_blank" rel="noopener">Symfony 7.4 Setup &amp; Installation</a>.</p>
-    </div>
-
-    <section>
-      <h2>1. Two Ways to Boot a PHP Application</h2>
-      <p>In <code>crm-benhvienjw-com</code>, you already built clean OOP architecture inside WordPress. Look at <code>jw-quotation-crm/jw-quotation-crm.php</code> and <code>src/Plugin.php</code>: instead of writing spaghetti globals, you wired PSR-4 repositories and calculators together inside a memoized factory (<code>Plugin::get_container()</code>) and registered lifecycle callbacks on <code>plugins_loaded</code>, <code>init</code>, and <code>template_redirect</code>.</p>
-      <p>Symfony 7.4 takes that exact architectural instinct and makes it the foundation of the entire framework—eliminating WordPress global state, manual singleton factories, and early <code>echo</code> / <code>exit</code> side effects.</p>
-
-      <div class="compare-grid">
-        <div class="compare-card wordpress">
-          <h4>WordPress (crm-benhvienjw-com)</h4>
-          <ul>
-            <li><strong>Boot:</strong> <code>wp-load.php</code> fires <code>plugins_loaded</code>, calling <code>Plugin::instance()-&gt;init()</code>.</li>
-            <li><strong>Wiring:</strong> <code>Plugin::get_container()</code> manually constructs <code>new QuotationCalculator($services, $groups)</code> and caches per-department arrays in memory.</li>
-            <li><strong>Guard:</strong> <code>template_redirect</code> runs <code>jwcrm_enforce_department_access()</code> and calls <code>wp_die()</code> or <code>wp_safe_redirect(); exit;</code>.</li>
-            <li><strong>Output:</strong> Templates stream HTML directly to PHP's output buffer.</li>
-          </ul>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      Lesson 0001 — Symfony Boot &amp; HttpKernel vs WordPress Hooks
+    </title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <nav class="course-nav no-print">
+        <div>
+          <span class="meta-pill">Lesson 0001</span>
+          <span class="meta-pill">~60 min</span>
         </div>
-        <div class="compare-card symfony">
-          <h4>Symfony 7.4 LTS (crm-benhvienjw)</h4>
-          <ul>
-            <li><strong>Boot:</strong> <code>public/index.php</code> boots <code>App\Kernel</code> using Symfony Runtime (<a href="https://symfony.com/doc/7.4/configuration.html" target="_blank" rel="noopener">docs</a>).</li>
-            <li><strong>Wiring:</strong> The compiled Service Container reads constructor type-hints and autowires services automatically (<a href="https://symfony.com/doc/7.4/service_container.html" target="_blank" rel="noopener">docs</a>).</li>
-            <li><strong>Guard:</strong> <code>kernel.request</code> listeners (Router, Security Firewall) inspect the <code>Request</code> and can return an early <code>Response</code> without calling <code>exit</code>.</li>
-            <li><strong>Output:</strong> Controllers always <code>return new Response(...)</code>, letting downstream listeners modify headers before sending.</li>
-          </ul>
+        <div>
+          <a href="../reference/01-wp-to-symfony-architecture-map.html"
+            >Reference 01: Architecture Map</a
+          >
         </div>
-      </div>
-    </section>
+      </nav>
 
-    <section>
-      <h2>2. Inside <code>HttpKernel::handle()</code></h2>
-      <p>Every HTTP request in Symfony flows through one method: <code>HttpKernelInterface::handle(Request $request): Response</code> (<a href="https://symfony.com/doc/7.4/components/http_kernel.html" target="_blank" rel="noopener">HttpKernel docs</a>). Rather than hardcoding routing or security inside the kernel, <code>HttpKernel</code> dispatches named events via the <a href="https://symfony.com/doc/7.4/event_dispatcher.html" target="_blank" rel="noopener">EventDispatcher</a>:</p>
+      <header>
+        <h1>Symfony Boot &amp; HttpKernel vs WordPress Hooks</h1>
+        <p class="subtitle">
+          How Symfony 7.4 replaces <code>plugins_loaded</code>,
+          <code>Plugin::get_container()</code>, and
+          <code>template_redirect</code> with a compiled Service Container and
+          an event-driven <code>Request</code> → <code>Response</code> pipeline.
+        </p>
+      </header>
 
-      <div class="diagram-box">
-        <svg viewBox="0 0 820 205" width="100%" role="img" aria-label="Symfony HttpKernel Request to Response event pipeline">
-          <rect x="10" y="20" width="120" height="52" rx="6" fill="#eaf5ef" stroke="#1e6b43"/>
-          <text x="70" y="42" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">1. kernel.request</text>
-          <text x="70" y="59" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Route + Firewall</text>
-
-          <line x1="130" y1="46" x2="158" y2="46" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
-
-          <rect x="160" y="20" width="132" height="52" rx="6" fill="#eaf5ef" stroke="#1e6b43"/>
-          <text x="226" y="42" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">2. kernel.controller</text>
-          <text x="226" y="59" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Resolve callable</text>
-
-          <line x1="292" y1="46" x2="320" y2="46" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
-
-          <rect x="322" y="20" width="142" height="52" rx="6" fill="#eaf5ef" stroke="#1e6b43"/>
-          <text x="393" y="42" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">3. Your Controller</text>
-          <text x="393" y="59" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Returns Response</text>
-
-          <line x1="464" y1="46" x2="492" y2="46" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
-
-          <rect x="494" y="20" width="140" height="52" rx="6" fill="#eaf5ef" stroke="#1e6b43"/>
-          <text x="564" y="42" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">4. kernel.response</text>
-          <text x="564" y="59" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Headers &amp; Cookies</text>
-
-          <line x1="634" y1="46" x2="662" y2="46" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
-
-          <rect x="664" y="20" width="144" height="52" rx="6" fill="#f7f6ee" stroke="#555"/>
-          <text x="736" y="42" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">5. kernel.terminate</text>
-          <text x="736" y="59" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">After client flush</text>
-
-          <!-- Short-circuit & Exception paths -->
-          <path d="M 70 72 L 70 135 L 564 135 L 564 76" fill="none" stroke="#8b2635" stroke-dasharray="5,4" stroke-width="1.5" marker-end="url(#arr)"/>
-          <text x="315" y="128" text-anchor="middle" font-family="sans-serif" font-size="10.5" fill="#8b2635">Early Response (e.g., 302 redirect to /login or 403 Denied) skips Controller</text>
-
-          <rect x="255" y="154" width="310" height="36" rx="5" fill="#fdf5e6" stroke="#8a5300"/>
-          <text x="410" y="176" text-anchor="middle" font-family="monospace" font-size="11" fill="#8a5300">Uncaught Throwable → kernel.exception → Error Response</text>
-
-          <defs>
-            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#555"/>
-            </marker>
-          </defs>
-        </svg>
-        <p class="diagram-caption">Notice how <code>kernel.request</code> short-circuiting replaces <code>template_redirect</code> + <code>exit</code> without killing PHP mid-execution—making the entire pipeline testable with <code>WebTestCase</code>.</p>
+      <div class="callout win">
+        <div class="callout-title">Today's Tangible Win</div>
+        <p style="margin-bottom: 0">
+          By the end of this lesson, you will scaffold a working
+          <strong>Symfony 7.4 LTS</strong> application in this repo alongside
+          your teaching files, inspect its live Dependency Injection container
+          and <code>kernel.request</code> listeners from the terminal, and map
+          every step back to <code>crm.benhvienjw.com</code>.
+        </p>
       </div>
 
-      <h3>Code Contrast: Hooking into a Request</h3>
-      <p>In <code>inc/department-access.php</code>, you attached a global function to <code>template_redirect</code>:</p>
-<pre><code>// WordPress (inc/department-access.php)
+      <div class="callout source">
+        <div class="callout-title">Primary Sources</div>
+        <p style="margin-bottom: 0">
+          Read alongside
+          <a
+            href="https://symfony.com/doc/7.4/components/http_kernel.html"
+            target="_blank"
+            rel="noopener"
+            >The HttpKernel Component (Symfony 7.4)</a
+          >
+          and
+          <a
+            href="https://symfony.com/doc/7.4/setup.html"
+            target="_blank"
+            rel="noopener"
+            >Symfony 7.4 Setup &amp; Installation</a
+          >.
+        </p>
+      </div>
+
+      <section>
+        <h2>1. Two Ways to Boot a PHP Application</h2>
+        <p>
+          In <code>crm.benhvienjw.com</code>, you already built clean OOP
+          architecture inside WordPress. Look at
+          <code>jw-quotation-crm/jw-quotation-crm.php</code> and
+          <code>src/Plugin.php</code>: instead of writing spaghetti globals, you
+          wired PSR-4 repositories and calculators together inside a memoized
+          factory (<code>Plugin::get_container()</code>) and registered
+          lifecycle callbacks on <code>plugins_loaded</code>, <code>init</code>,
+          and <code>template_redirect</code>.
+        </p>
+        <p>
+          Symfony 7.4 takes that exact architectural instinct and makes it the
+          foundation of the entire framework—eliminating WordPress global state,
+          manual singleton factories, and early <code>echo</code> /
+          <code>exit</code> side effects.
+        </p>
+
+        <div class="compare-grid">
+          <div class="compare-card wordpress">
+            <h4>WordPress (crm.benhvienjw.com)</h4>
+            <ul>
+              <li>
+                <strong>Boot:</strong> <code>wp-load.php</code> fires
+                <code>plugins_loaded</code>, calling
+                <code>Plugin::instance()-&gt;init()</code>.
+              </li>
+              <li>
+                <strong>Wiring:</strong>
+                <code>Plugin::get_container()</code> manually constructs
+                <code>new QuotationCalculator($services, $groups)</code> and
+                caches per-department arrays in memory.
+              </li>
+              <li>
+                <strong>Guard:</strong> <code>template_redirect</code> runs
+                <code>jwcrm_enforce_department_access()</code> and calls
+                <code>wp_die()</code> or <code>wp_safe_redirect(); exit;</code>.
+              </li>
+              <li>
+                <strong>Output:</strong> Templates stream HTML directly to PHP's
+                output buffer.
+              </li>
+            </ul>
+          </div>
+          <div class="compare-card symfony">
+            <h4>Symfony 7.4 LTS (crm-benhvienjw)</h4>
+            <ul>
+              <li>
+                <strong>Boot:</strong> <code>public/index.php</code> boots
+                <code>App\Kernel</code> using Symfony Runtime (<a
+                  href="https://symfony.com/doc/7.4/configuration.html"
+                  target="_blank"
+                  rel="noopener"
+                  >docs</a
+                >).
+              </li>
+              <li>
+                <strong>Wiring:</strong> The compiled Service Container reads
+                constructor type-hints and autowires services automatically (<a
+                  href="https://symfony.com/doc/7.4/service_container.html"
+                  target="_blank"
+                  rel="noopener"
+                  >docs</a
+                >).
+              </li>
+              <li>
+                <strong>Guard:</strong> <code>kernel.request</code> listeners
+                (Router, Security Firewall) inspect the <code>Request</code> and
+                can return an early <code>Response</code> without calling
+                <code>exit</code>.
+              </li>
+              <li>
+                <strong>Output:</strong> Controllers always
+                <code>return new Response(...)</code>, letting downstream
+                listeners modify headers before sending.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>2. Inside <code>HttpKernel::handle()</code></h2>
+        <p>
+          Every HTTP request in Symfony flows through one method:
+          <code>HttpKernelInterface::handle(Request $request): Response</code>
+          (<a
+            href="https://symfony.com/doc/7.4/components/http_kernel.html"
+            target="_blank"
+            rel="noopener"
+            >HttpKernel docs</a
+          >). Rather than hardcoding routing or security inside the kernel,
+          <code>HttpKernel</code> dispatches named events via the
+          <a
+            href="https://symfony.com/doc/7.4/event_dispatcher.html"
+            target="_blank"
+            rel="noopener"
+            >EventDispatcher</a
+          >:
+        </p>
+
+        <div class="diagram-box">
+          <svg
+            viewBox="0 0 820 205"
+            width="100%"
+            role="img"
+            aria-label="Symfony HttpKernel Request to Response event pipeline"
+          >
+            <rect
+              x="10"
+              y="20"
+              width="120"
+              height="52"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="70"
+              y="42"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              1. kernel.request
+            </text>
+            <text
+              x="70"
+              y="59"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Route + Firewall
+            </text>
+
+            <line
+              x1="130"
+              y1="46"
+              x2="158"
+              y2="46"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr)"
+            />
+
+            <rect
+              x="160"
+              y="20"
+              width="132"
+              height="52"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="226"
+              y="42"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              2. kernel.controller
+            </text>
+            <text
+              x="226"
+              y="59"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Resolve callable
+            </text>
+
+            <line
+              x1="292"
+              y1="46"
+              x2="320"
+              y2="46"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr)"
+            />
+
+            <rect
+              x="322"
+              y="20"
+              width="142"
+              height="52"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="393"
+              y="42"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              3. Your Controller
+            </text>
+            <text
+              x="393"
+              y="59"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Returns Response
+            </text>
+
+            <line
+              x1="464"
+              y1="46"
+              x2="492"
+              y2="46"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr)"
+            />
+
+            <rect
+              x="494"
+              y="20"
+              width="140"
+              height="52"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="564"
+              y="42"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              4. kernel.response
+            </text>
+            <text
+              x="564"
+              y="59"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Headers &amp; Cookies
+            </text>
+
+            <line
+              x1="634"
+              y1="46"
+              x2="662"
+              y2="46"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr)"
+            />
+
+            <rect
+              x="664"
+              y="20"
+              width="144"
+              height="52"
+              rx="6"
+              fill="#f7f6ee"
+              stroke="#555"
+            />
+            <text
+              x="736"
+              y="42"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              5. kernel.terminate
+            </text>
+            <text
+              x="736"
+              y="59"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              After client flush
+            </text>
+
+            <!-- Short-circuit & Exception paths -->
+            <path
+              d="M 70 72 L 70 135 L 564 135 L 564 76"
+              fill="none"
+              stroke="#8b2635"
+              stroke-dasharray="5,4"
+              stroke-width="1.5"
+              marker-end="url(#arr)"
+            />
+            <text
+              x="315"
+              y="128"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10.5"
+              fill="#8b2635"
+            >
+              Early Response (e.g., 302 redirect to /login or 403 Denied) skips
+              Controller
+            </text>
+
+            <rect
+              x="255"
+              y="154"
+              width="310"
+              height="36"
+              rx="5"
+              fill="#fdf5e6"
+              stroke="#8a5300"
+            />
+            <text
+              x="410"
+              y="176"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#8a5300"
+            >
+              Uncaught Throwable → kernel.exception → Error Response
+            </text>
+
+            <defs>
+              <marker
+                id="arr"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#555" />
+              </marker>
+            </defs>
+          </svg>
+          <p class="diagram-caption">
+            Notice how <code>kernel.request</code> short-circuiting replaces
+            <code>template_redirect</code> + <code>exit</code> without killing
+            PHP mid-execution—making the entire pipeline testable with
+            <code>WebTestCase</code>.
+          </p>
+        </div>
+
+        <h3>Code Contrast: Hooking into a Request</h3>
+        <p>
+          In <code>inc/department-access.php</code>, you attached a global
+          function to <code>template_redirect</code>:
+        </p>
+        <pre><code>// WordPress (inc/department-access.php)
 add_action( 'template_redirect', 'jwcrm_enforce_department_access', 5 );</code></pre>
-      <p>In Symfony 7.4, a class becomes an event listener via the <code>#[AsEventListener]</code> PHP attribute (<a href="https://symfony.com/doc/7.4/event_dispatcher.html" target="_blank" rel="noopener">EventDispatcher docs</a>). Symfony's <strong>autoconfiguration</strong> registers it automatically and <strong>autowires</strong> constructor dependencies from the container:</p>
-<pre><code>// Symfony 7.4 (e.g. src/EventListener/ExampleRequestListener.php)
+        <p>
+          In Symfony 7.4, a class becomes an event listener via the
+          <code>#[AsEventListener]</code> PHP attribute (<a
+            href="https://symfony.com/doc/7.4/event_dispatcher.html"
+            target="_blank"
+            rel="noopener"
+            >EventDispatcher docs</a
+          >). Symfony's <strong>autoconfiguration</strong> registers it
+          automatically and <strong>autowires</strong> constructor dependencies
+          from the container:
+        </p>
+        <pre><code>// Symfony 7.4 (e.g. src/EventListener/ExampleRequestListener.php)
 namespace App\EventListener;
 
 use Psr\Log\LoggerInterface;
@@ -135,116 +463,266 @@ final class ExampleRequestListener
         $this-&gt;logger-&gt;debug('Incoming path: ' . $event-&gt;getRequest()-&gt;getPathInfo());
     }
 }</code></pre>
-      <p><strong>Key subtlety:</strong> Always check <code>$event-&gt;isMainRequest()</code> because Symfony can render embedded sub-requests (e.g., fragments or error pages) through the same <code>HttpKernel</code>.</p>
-    </section>
+        <p>
+          <strong>Key subtlety:</strong> Always check
+          <code>$event-&gt;isMainRequest()</code> because Symfony can render
+          embedded sub-requests (e.g., fragments or error pages) through the
+          same <code>HttpKernel</code>.
+        </p>
+      </section>
 
-    <section>
-      <h2>3. Active Recall (Before Looking Back)</h2>
-      <div class="recall-box" data-recall>
-        <p><strong>Prompt:</strong> Without scrolling up, explain in 2 sentences why calling <code>exit;</code> inside a Symfony <code>kernel.request</code> listener is an anti-pattern compared to WordPress <code>template_redirect</code>, and what you should call instead on <code>RequestEvent</code>.</p>
-        <button type="button" class="btn" data-recall-toggle>Check Your Recall</button>
-        <div class="recall-answer">
-          <p style="margin-bottom:0;">Calling <code>exit;</code> aborts the lifecycle before <code>kernel.response</code> and <code>kernel.terminate</code> can run (breaking session cookie persistence, profiler headers, and automated <code>WebTestCase</code> assertions). Instead, call <code>$event-&gt;setResponse(new RedirectResponse(...))</code>, which short-circuits the controller while still running <code>kernel.response</code> cleanly.</p>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>4. Retrieval Practice Quiz</h2>
-      <div class="quiz-container" data-quiz>
-        <div class="quiz-header">
-          <strong style="font-size:1rem;">Check Your Understanding</strong>
-          <span class="quiz-score" data-quiz-score></span>
-        </div>
-
-        <div class="quiz-question" data-question data-answer="1" data-explanation="Symfony compiles config/services.yaml into an optimized container that reads constructor type-hints and injects services automatically, replacing manual Plugin::get_container() factories.">
-          <div class="quiz-prompt">1. In <code>crm-benhvienjw-com</code>, <code>Plugin::get_container()</code> caches repositories per department in an array. How does Symfony 7.4 replace this manual factory?</div>
-          <div class="quiz-options">
-            <button type="button" class="quiz-option">Global static functions across files</button>
-            <button type="button" class="quiz-option">Compiled container with constructor autowiring</button>
-            <button type="button" class="quiz-option">Database transient caching per session</button>
-            <button type="button" class="quiz-option">Manual require calls inside templates</button>
+      <section>
+        <h2>3. Active Recall (Before Looking Back)</h2>
+        <div class="recall-box" data-recall>
+          <p>
+            <strong>Prompt:</strong> Without scrolling up, explain in 2
+            sentences why calling <code>exit;</code> inside a Symfony
+            <code>kernel.request</code> listener is an anti-pattern compared to
+            WordPress <code>template_redirect</code>, and what you should call
+            instead on <code>RequestEvent</code>.
+          </p>
+          <button type="button" class="btn" data-recall-toggle>
+            Check Your Recall
+          </button>
+          <div class="recall-answer">
+            <p style="margin-bottom: 0">
+              Calling <code>exit;</code> aborts the lifecycle before
+              <code>kernel.response</code> and <code>kernel.terminate</code> can
+              run (breaking session cookie persistence, profiler headers, and
+              automated <code>WebTestCase</code> assertions). Instead, call
+              <code>$event-&gt;setResponse(new RedirectResponse(...))</code>,
+              which short-circuits the controller while still running
+              <code>kernel.response</code> cleanly.
+            </p>
           </div>
-          <div class="quiz-feedback"></div>
         </div>
+      </section>
 
-        <div class="quiz-question" data-question data-answer="3" data-explanation="kernel.request fires before controller resolution and allows listeners (like the Security Firewall or a custom guard) to return an early Response.">
-          <div class="quiz-prompt">2. Which <code>HttpKernel</code> event directly replaces WordPress <code>template_redirect</code> for blocking a request before any controller executes?</div>
-          <div class="quiz-options">
-            <button type="button" class="quiz-option">The kernel.response event</button>
-            <button type="button" class="quiz-option">The kernel.terminate event</button>
-            <button type="button" class="quiz-option">The kernel.view event</button>
-            <button type="button" class="quiz-option">The kernel.request event</button>
+      <section>
+        <h2>4. Retrieval Practice Quiz</h2>
+        <div class="quiz-container" data-quiz>
+          <div class="quiz-header">
+            <strong style="font-size: 1rem">Check Your Understanding</strong>
+            <span class="quiz-score" data-quiz-score></span>
           </div>
-          <div class="quiz-feedback"></div>
-        </div>
 
-        <div class="quiz-question" data-question data-answer="0" data-explanation="Returning a Response object lets kernel.response listeners attach headers, session cookies, or compression before Symfony flushes the response to the client.">
-          <div class="quiz-prompt">3. Why does Symfony's <code>HttpKernel::handle()</code> require controllers to return a <code>Response</code> object instead of echoing HTML directly?</div>
-          <div class="quiz-options">
-            <button type="button" class="quiz-option">So downstream listeners inspect headers cleanly</button>
-            <button type="button" class="quiz-option">So PHP disables all output buffering</button>
-            <button type="button" class="quiz-option">So WordPress templates load before routing</button>
-            <button type="button" class="quiz-option">So database queries run after sending</button>
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="1"
+            data-explanation="Symfony compiles config/services.yaml into an optimized container that reads constructor type-hints and injects services automatically, replacing manual Plugin::get_container() factories."
+          >
+            <div class="quiz-prompt">
+              1. In <code>crm.benhvienjw.com</code>,
+              <code>Plugin::get_container()</code> caches repositories per
+              department in an array. How does Symfony 7.4 replace this manual
+              factory?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                Global static functions across files
+              </button>
+              <button type="button" class="quiz-option">
+                Compiled container with constructor autowiring
+              </button>
+              <button type="button" class="quiz-option">
+                Database transient caching per session
+              </button>
+              <button type="button" class="quiz-option">
+                Manual require calls inside templates
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
           </div>
-          <div class="quiz-feedback"></div>
-        </div>
 
-        <div class="quiz-question" data-question data-answer="2" data-explanation="kernel.terminate runs after Symfony has flushed the HTTP response to the client, making it ideal for slow logging or email tasks.">
-          <div class="quiz-prompt">4. After Symfony sends the HTTP <code>Response</code> to the browser, which event runs slow cleanup work without delaying page load?</div>
-          <div class="quiz-options">
-            <button type="button" class="quiz-option">Triggered during kernel.controller phase</button>
-            <button type="button" class="quiz-option">Triggered during kernel.exception phase</button>
-            <button type="button" class="quiz-option">Triggered during kernel.terminate phase</button>
-            <button type="button" class="quiz-option">Triggered during kernel.view phase</button>
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="3"
+            data-explanation="kernel.request fires before controller resolution and allows listeners (like the Security Firewall or a custom guard) to return an early Response."
+          >
+            <div class="quiz-prompt">
+              2. Which <code>HttpKernel</code> event directly replaces WordPress
+              <code>template_redirect</code> for blocking a request before any
+              controller executes?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                The kernel.response event
+              </button>
+              <button type="button" class="quiz-option">
+                The kernel.terminate event
+              </button>
+              <button type="button" class="quiz-option">
+                The kernel.view event
+              </button>
+              <button type="button" class="quiz-option">
+                The kernel.request event
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
           </div>
-          <div class="quiz-feedback"></div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="0"
+            data-explanation="Returning a Response object lets kernel.response listeners attach headers, session cookies, or compression before Symfony flushes the response to the client."
+          >
+            <div class="quiz-prompt">
+              3. Why does Symfony's <code>HttpKernel::handle()</code> require
+              controllers to return a <code>Response</code> object instead of
+              echoing HTML directly?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                So downstream listeners inspect headers cleanly
+              </button>
+              <button type="button" class="quiz-option">
+                So PHP disables all output buffering
+              </button>
+              <button type="button" class="quiz-option">
+                So WordPress templates load before routing
+              </button>
+              <button type="button" class="quiz-option">
+                So database queries run after sending
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="2"
+            data-explanation="kernel.terminate runs after Symfony has flushed the HTTP response to the client, making it ideal for slow logging or email tasks."
+          >
+            <div class="quiz-prompt">
+              4. After Symfony sends the HTTP <code>Response</code> to the
+              browser, which event runs slow cleanup work without delaying page
+              load?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                Triggered during kernel.controller phase
+              </button>
+              <button type="button" class="quiz-option">
+                Triggered during kernel.exception phase
+              </button>
+              <button type="button" class="quiz-option">
+                Triggered during kernel.terminate phase
+              </button>
+              <button type="button" class="quiz-option">
+                Triggered during kernel.view phase
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div style="margin-top: 1rem">
+            <button type="button" class="btn" data-quiz-reset>
+              Reset Quiz
+            </button>
+          </div>
         </div>
+      </section>
 
-        <div style="margin-top:1rem;">
-          <button type="button" class="btn" data-quiz-reset>Reset Quiz</button>
-        </div>
-      </div>
-    </section>
+      <section>
+        <h2>5. Hands-On Lab: Boot &amp; Inspect Symfony 7.4 LTS</h2>
+        <p>
+          Because this workspace already contains your teaching files
+          (<code>MISSION.md</code>, <code>lessons/</code>,
+          <code>reference/</code>), <code>symfony new .</code> would refuse a
+          non-empty folder. Scaffold into <code>/tmp</code> first and merge
+          cleanly:
+        </p>
 
-    <section>
-      <h2>5. Hands-On Lab: Boot &amp; Inspect Symfony 7.4 LTS</h2>
-      <p>Because this workspace already contains your teaching files (<code>MISSION.md</code>, <code>lessons/</code>, <code>reference/</code>), <code>symfony new .</code> would refuse a non-empty folder. Scaffold into <code>/tmp</code> first and merge cleanly:</p>
-
-<pre><code># 1. Verify local PHP &amp; Symfony CLI prerequisites
+        <pre><code># 1. Verify local PHP &amp; Symfony CLI prerequisites
 symfony check:requirements
 
 # 2. Scaffold Symfony 7.4 LTS webapp into a clean temp folder
 symfony new /tmp/crm-scaffold --webapp --version="7.4.*" --no-git
 
 # 3. Copy the Symfony skeleton into this workspace without touching teaching files
-rsync -av --ignore-existing /tmp/crm-scaffold/ /Users/antonio/symfony-php/crm-benhvienjw/
+rsync -av --ignore-existing /tmp/crm-scaffold/ D:\symfony\crm-benhvienjw-symfony/
 rm -rf /tmp/crm-scaffold
 
 # 4. Inspect the live Service Container and kernel.request pipeline
-cd /Users/antonio/symfony-php/crm-benhvienjw
+cd D:\symfony\crm-benhvienjw-symfony
 php bin/console debug:autowiring
 php bin/console debug:event-dispatcher kernel.request</code></pre>
 
-      <p>Track your progress as you complete the lab:</p>
-      <div>
-        <ul class="checklist" data-checklist data-checklist-key="crm-jw-lesson-0001">
-          <li><input type="checkbox" id="step1"><label for="step1">Run <code>symfony check:requirements</code> and confirm PHP 8.5 passes all checks.</label></li>
-          <li><input type="checkbox" id="step2"><label for="step2">Scaffold Symfony <code>7.4.*</code> into <code>/tmp/crm-scaffold</code> and sync into <code>/Users/antonio/symfony-php/crm-benhvienjw</code>.</label></li>
-          <li><input type="checkbox" id="step3"><label for="step3">Open <code>public/index.php</code> and <code>src/Kernel.php</code> and note how small they are compared to WordPress bootstrap.</label></li>
-          <li><input type="checkbox" id="step4"><label for="step4">Run <code>php bin/console debug:event-dispatcher kernel.request</code> and spot <code>RouterListener</code> and <code>FirewallListener</code>.</label></li>
-          <li><input type="checkbox" id="step5"><label for="step5">Start the local server with <code>symfony server:start -d</code> and confirm the Symfony welcome page loads.</label></li>
-        </ul>
-        <div class="checklist-progress" data-checklist-progress></div>
-      </div>
-    </section>
+        <p>Track your progress as you complete the lab:</p>
+        <div>
+          <ul
+            class="checklist"
+            data-checklist
+            data-checklist-key="crm-jw-lesson-0001"
+          >
+            <li>
+              <input type="checkbox" id="step1" /><label for="step1"
+                >Run <code>symfony check:requirements</code> and confirm PHP 8.5
+                passes all checks.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="step2" /><label for="step2"
+                >Scaffold Symfony <code>7.4.*</code> into
+                <code>/tmp/crm-scaffold</code> and sync into
+                <code>D:\symfony\crm-benhvienjw-symfony</code>.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="step3" /><label for="step3"
+                >Open <code>public/index.php</code> and
+                <code>src/Kernel.php</code> and note how small they are compared
+                to WordPress bootstrap.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="step4" /><label for="step4"
+                >Run
+                <code
+                  >php bin/console debug:event-dispatcher kernel.request</code
+                >
+                and spot <code>RouterListener</code> and
+                <code>FirewallListener</code>.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="step5" /><label for="step5"
+                >Start the local server with
+                <code>symfony server:start -d</code> and confirm the Symfony
+                welcome page loads.</label
+              >
+            </li>
+          </ul>
+          <div class="checklist-progress" data-checklist-progress></div>
+        </div>
+      </section>
 
-    <footer class="lesson-footer">
-      <p><strong>Ask your teacher:</strong> Anything unclear about <code>Kernel</code>, autowiring, or how <code>kernel.request</code> compares to <code>template_redirect</code>? Ask follow-up questions in the chat anytime. When you finish the lab, tell me what listeners appeared in <code>debug:event-dispatcher kernel.request</code> so we can record your progress and move to <strong>Lesson 0002: Service Container, Autowiring &amp; Controllers</strong>.</p>
-      <p class="no-print"><a href="../reference/01-wp-to-symfony-architecture-map.html">← Reference 01: Architecture Map</a></p>
-    </footer>
-  </main>
+      <footer class="lesson-footer">
+        <p>
+          <strong>Ask your teacher:</strong> Anything unclear about
+          <code>Kernel</code>, autowiring, or how
+          <code>kernel.request</code> compares to
+          <code>template_redirect</code>? Ask follow-up questions in the chat
+          anytime. When you finish the lab, tell me what listeners appeared in
+          <code>debug:event-dispatcher kernel.request</code> so we can record
+          your progress and move to
+          <strong
+            >Lesson 0002: Service Container, Autowiring &amp;
+            Controllers</strong
+          >.
+        </p>
+        <p class="no-print">
+          <a href="../reference/01-wp-to-symfony-architecture-map.html"
+            >← Reference 01: Architecture Map</a
+          >
+        </p>
+      </footer>
+    </main>
 
-  <script src="../assets/quiz.js"></script>
-</body>
+    <script src="../assets/quiz.js"></script>
+  </body>
 </html>

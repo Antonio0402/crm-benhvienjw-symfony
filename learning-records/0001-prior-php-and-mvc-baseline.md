@@ -1,9 +1,9 @@
 # Prior PHP 8+ and MVC Baseline
 
-The learner is already comfortable with PHP 8+ (classes, interfaces, backed enums, PSR-4 namespaces, Composer), MVC separation, basic Dependency Injection, and the Repository pattern as implemented in `crm-benhvienjw-com` (`jw-quotation-crm/src/` and `inc/auth/`).
+The learner is already comfortable with PHP 8+ (classes, interfaces, backed enums, PSR-4 namespaces, Composer), MVC separation, basic Dependency Injection, and the Repository pattern as implemented in `crm.benhvienjw.com` (`jw-quotation-crm/src/` and `inc/auth/`).
 
 ## Evidence
-- Confirmed via initial handoff (`TEACH-HANDOFF.md`) from the `crm-benhvienjw-com` WordPress codebase, which uses PSR-4 autoloading, custom per-department DI containers (`Plugin::get_container()`), backed enums (`AuthErrorCode`, `AuthOutcomeStatus`), and value objects (`GoogleProfile`, `AuthOutcome`).
+- Confirmed via initial handoff (`TEACH-HANDOFF.md`) from the `crm.benhvienjw.com` WordPress codebase, which uses PSR-4 autoloading, custom per-department DI containers (`Plugin::get_container()`), backed enums (`AuthErrorCode`, `AuthOutcomeStatus`), and value objects (`GoogleProfile`, `AuthOutcome`).
 
 ## Implications
 - Skip introductory PHP syntax, OOP basics, and what MVC or Composer autoloading mean.

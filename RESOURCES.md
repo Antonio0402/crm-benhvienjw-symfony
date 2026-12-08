@@ -27,13 +27,13 @@
   High-trust screencast tutorials created by core Symfony educators (Ryan Weaver et al.). Use for: deeper visual walkthroughs of Security, Doctrine, and UX.
 
 ### Source WordPress Architecture (Local Reference)
-- [Wayfinder Migration Map](file:///Users/antonio/Sites/crm-benhvienjw-com/.scratch/symfony-migration/MAP.md)
+- [Wayfinder Migration Map](file:///D:\laragon\www\crm.benhvienjw.com/.scratch/symfony-migration/MAP.md)
   Master decision log across Auth, Quotations, Customer CRM, Analytics, and Data Cutover.
-- [CRM Domain Glossary](file:///Users/antonio/Sites/crm-benhvienjw-com/wp-content/themes/crm_benhvienjw/GLOSSARY.md)
+- [CRM Domain Glossary](file:///D:\laragon\www\crm.benhvienjw.com/wp-content/themes/crm_benhvienjw/GLOSSARY.md)
   Canonical ubiquitous language (`Staff Account`, `Department`, `Active Department`, `Google Link`, `Admin Verification`, `Onboarding`, `Region`, `Location`, `Lead Source`, `Practitioner`, `Treatment Service`).
-- [Research 001: WP Auth & Department Rules](file:///Users/antonio/Sites/crm-benhvienjw-com/.scratch/symfony-migration/research/001-wp-auth-and-department-rules.md)
+- [Research 001: WP Auth & Department Rules](file:///D:\laragon\www\crm.benhvienjw.com/.scratch/symfony-migration/research/001-wp-auth-and-department-rules.md)
   Exact user meta keys, transients, error codes, and `template_redirect` rules to preserve.
-- [Research 002: Quotation Domain & PDF](file:///Users/antonio/Sites/crm-benhvienjw-com/.scratch/symfony-migration/research/002-quotation-domain-and-pdf.md)
+- [Research 002: Quotation Domain & PDF](file:///D:\laragon\www\crm.benhvienjw.com/.scratch/symfony-migration/research/002-quotation-domain-and-pdf.md)
   Calculation rules, immutable `groups_json` snapshots, and mPDF layout constraints.
 
 ## Wisdom (Communities)

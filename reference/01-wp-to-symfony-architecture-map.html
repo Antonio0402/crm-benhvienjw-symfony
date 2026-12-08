@@ -1,225 +1,642 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reference 01 — WordPress to Symfony 7.4 Architecture Map</title>
-  <link rel="stylesheet" href="../assets/style.css">
-</head>
-<body>
-  <main class="page">
-    <nav class="course-nav no-print">
-      <div>
-        <span class="meta-pill">Reference 01</span>
-        <span>CRM Bệnh viện JW · WordPress → Symfony 7.4</span>
-      </div>
-      <div>
-        <a href="../lessons/0001-symfony-boot-and-kernel-vs-wp-hooks.html">Lesson 0001 →</a>
-      </div>
-    </nav>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reference 01 — WordPress to Symfony 7.4 Architecture Map</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <nav class="course-nav no-print">
+        <div>
+          <span class="meta-pill">Reference 01</span>
+          <span>CRM Bệnh viện JW · WordPress → Symfony 7.4</span>
+        </div>
+        <div>
+          <a href="../lessons/0001-symfony-boot-and-kernel-vs-wp-hooks.html"
+            >Lesson 0001 →</a
+          >
+        </div>
+      </nav>
 
-    <header>
-      <h1>WordPress to Symfony 7.4 Architecture Map</h1>
-      <p class="subtitle">Quick-reference translation sheet for migrating <code>crm-benhvienjw-com</code> into native Symfony 7.4 LTS, plus canonical domain terminology.</p>
-    </header>
+      <header>
+        <h1>WordPress to Symfony 7.4 Architecture Map</h1>
+        <p class="subtitle">
+          Quick-reference translation sheet for migrating
+          <code>crm.benhvienjw.com</code> into native Symfony 7.4 LTS, plus
+          canonical domain terminology.
+        </p>
+      </header>
 
-    <section>
-      <h2>1. Request Lifecycle at a Glance</h2>
-      <div class="diagram-box">
-        <svg viewBox="0 0 820 230" width="100%" role="img" aria-label="WordPress Hook Pipeline vs Symfony HttpKernel Pipeline">
-          <!-- WordPress row -->
-          <text x="16" y="30" font-family="-apple-system, sans-serif" font-size="12" font-weight="700" fill="#8b2635">WORDPRESS (crm-benhvienjw-com)</text>
-          <rect x="16" y="42" width="145" height="44" rx="5" fill="#f7f6ee" stroke="#8b2635"/>
-          <text x="88" y="61" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">plugins_loaded</text>
-          <text x="88" y="77" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Plugin::instance()-&gt;init()</text>
+      <section>
+        <h2>1. Request Lifecycle at a Glance</h2>
+        <div class="diagram-box">
+          <svg
+            viewBox="0 0 820 230"
+            width="100%"
+            role="img"
+            aria-label="WordPress Hook Pipeline vs Symfony HttpKernel Pipeline"
+          >
+            <!-- WordPress row -->
+            <text
+              x="16"
+              y="30"
+              font-family="-apple-system, sans-serif"
+              font-size="12"
+              font-weight="700"
+              fill="#8b2635"
+            >
+              WORDPRESS (crm.benhvienjw.com)
+            </text>
+            <rect
+              x="16"
+              y="42"
+              width="145"
+              height="44"
+              rx="5"
+              fill="#f7f6ee"
+              stroke="#8b2635"
+            />
+            <text
+              x="88"
+              y="61"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              plugins_loaded
+            </text>
+            <text
+              x="88"
+              y="77"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Plugin::instance()-&gt;init()
+            </text>
 
-          <line x1="161" y1="64" x2="188" y2="64" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <line
+              x1="161"
+              y1="64"
+              x2="188"
+              y2="64"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arrow)"
+            />
 
-          <rect x="190" y="42" width="145" height="44" rx="5" fill="#f7f6ee" stroke="#8b2635"/>
-          <text x="262" y="61" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">init</text>
-          <text x="262" y="77" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">add_rewrite_rule()</text>
+            <rect
+              x="190"
+              y="42"
+              width="145"
+              height="44"
+              rx="5"
+              fill="#f7f6ee"
+              stroke="#8b2635"
+            />
+            <text
+              x="262"
+              y="61"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              init
+            </text>
+            <text
+              x="262"
+              y="77"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              add_rewrite_rule()
+            </text>
 
-          <line x1="335" y1="64" x2="362" y2="64" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <line
+              x1="335"
+              y1="64"
+              x2="362"
+              y2="64"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arrow)"
+            />
 
-          <rect x="364" y="42" width="195" height="44" rx="5" fill="#f7f6ee" stroke="#8b2635"/>
-          <text x="461" y="61" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">template_redirect</text>
-          <text x="461" y="77" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Department guard + PDF stream</text>
+            <rect
+              x="364"
+              y="42"
+              width="195"
+              height="44"
+              rx="5"
+              fill="#f7f6ee"
+              stroke="#8b2635"
+            />
+            <text
+              x="461"
+              y="61"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              template_redirect
+            </text>
+            <text
+              x="461"
+              y="77"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Department guard + PDF stream
+            </text>
 
-          <line x1="559" y1="64" x2="586" y2="64" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <line
+              x1="559"
+              y1="64"
+              x2="586"
+              y2="64"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arrow)"
+            />
 
-          <rect x="588" y="42" width="212" height="44" rx="5" fill="#f7f6ee" stroke="#8b2635"/>
-          <text x="694" y="61" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">template_include / echo</text>
-          <text x="694" y="77" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">PHP template prints HTML</text>
+            <rect
+              x="588"
+              y="42"
+              width="212"
+              height="44"
+              rx="5"
+              fill="#f7f6ee"
+              stroke="#8b2635"
+            />
+            <text
+              x="694"
+              y="61"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              template_include / echo
+            </text>
+            <text
+              x="694"
+              y="77"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              PHP template prints HTML
+            </text>
 
-          <!-- Symfony row -->
-          <text x="16" y="135" font-family="-apple-system, sans-serif" font-size="12" font-weight="700" fill="#1e6b43">SYMFONY 7.4 LTS (crm-benhvienjw)</text>
-          <rect x="16" y="147" width="145" height="48" rx="5" fill="#eaf5ef" stroke="#1e6b43"/>
-          <text x="88" y="167" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">public/index.php</text>
-          <text x="88" y="183" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Boot Kernel &amp; Container</text>
+            <!-- Symfony row -->
+            <text
+              x="16"
+              y="135"
+              font-family="-apple-system, sans-serif"
+              font-size="12"
+              font-weight="700"
+              fill="#1e6b43"
+            >
+              SYMFONY 7.4 LTS (crm-benhvienjw)
+            </text>
+            <rect
+              x="16"
+              y="147"
+              width="145"
+              height="48"
+              rx="5"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="88"
+              y="167"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              public/index.php
+            </text>
+            <text
+              x="88"
+              y="183"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Boot Kernel &amp; Container
+            </text>
 
-          <line x1="161" y1="171" x2="188" y2="171" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <line
+              x1="161"
+              y1="171"
+              x2="188"
+              y2="171"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arrow)"
+            />
 
-          <rect x="190" y="147" width="145" height="48" rx="5" fill="#eaf5ef" stroke="#1e6b43"/>
-          <text x="262" y="167" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">kernel.request</text>
-          <text x="262" y="183" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Router &amp; Security Firewall</text>
+            <rect
+              x="190"
+              y="147"
+              width="145"
+              height="48"
+              rx="5"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="262"
+              y="167"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              kernel.request
+            </text>
+            <text
+              x="262"
+              y="183"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Router &amp; Security Firewall
+            </text>
 
-          <line x1="335" y1="171" x2="362" y2="171" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <line
+              x1="335"
+              y1="171"
+              x2="362"
+              y2="171"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arrow)"
+            />
 
-          <rect x="364" y="147" width="195" height="48" rx="5" fill="#eaf5ef" stroke="#1e6b43"/>
-          <text x="461" y="167" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">Controller + Voters</text>
-          <text x="461" y="183" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">IsGranted + returns Response</text>
+            <rect
+              x="364"
+              y="147"
+              width="195"
+              height="48"
+              rx="5"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="461"
+              y="167"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              Controller + Voters
+            </text>
+            <text
+              x="461"
+              y="183"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              IsGranted + returns Response
+            </text>
 
-          <line x1="559" y1="171" x2="586" y2="171" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <line
+              x1="559"
+              y1="171"
+              x2="586"
+              y2="171"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arrow)"
+            />
 
-          <rect x="588" y="147" width="212" height="48" rx="5" fill="#eaf5ef" stroke="#1e6b43"/>
-          <text x="694" y="167" text-anchor="middle" font-family="monospace" font-size="11" fill="#111">kernel.response / terminate</text>
-          <text x="694" y="183" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#555">Send Response, then async cleanup</text>
+            <rect
+              x="588"
+              y="147"
+              width="212"
+              height="48"
+              rx="5"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="694"
+              y="167"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              kernel.response / terminate
+            </text>
+            <text
+              x="694"
+              y="183"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Send Response, then async cleanup
+            </text>
 
-          <defs>
-            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#555"/>
-            </marker>
-          </defs>
-        </svg>
-        <p class="diagram-caption">WordPress mutates global state along hook callbacks and prints directly; Symfony passes immutable <code>Request</code> and <code>Response</code> objects through <code>HttpKernel::handle()</code>.</p>
-      </div>
-    </section>
+            <defs>
+              <marker
+                id="arrow"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#555" />
+              </marker>
+            </defs>
+          </svg>
+          <p class="diagram-caption">
+            WordPress mutates global state along hook callbacks and prints
+            directly; Symfony passes immutable <code>Request</code> and
+            <code>Response</code> objects through
+            <code>HttpKernel::handle()</code>.
+          </p>
+        </div>
+      </section>
 
-    <section>
-      <h2>2. Subsystem Mapping Table</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Concern</th>
-            <th>WordPress Source (<code>crm-benhvienjw-com</code>)</th>
-            <th>Symfony 7.4 Native Equivalent</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>Entrypoint &amp; Boot</strong></td>
-            <td><code>wp-load.php</code> → <code>plugins_loaded</code> → <code>Plugin::instance()-&gt;init()</code></td>
-            <td><code>public/index.php</code> (Symfony Runtime) → <code>App\Kernel</code> (<code>MicroKernelTrait</code>)</td>
-          </tr>
-          <tr>
-            <td><strong>Dependency Injection</strong></td>
-            <td><code>Plugin::get_container()</code> manual factory &amp; memoized array in <code>src/Plugin.php</code></td>
-            <td>Compiled Service Container (<code>config/services.yaml</code>) with constructor autowiring</td>
-          </tr>
-          <tr>
-            <td><strong>Hook Callbacks</strong></td>
-            <td><code>add_action('template_redirect', ...)</code>, <code>add_filter(...)</code></td>
-            <td><code>EventDispatcher</code> + <code>#[AsEventListener]</code> / <code>EventSubscriberInterface</code></td>
-          </tr>
-          <tr>
-            <td><strong>Routing</strong></td>
-            <td><code>add_rewrite_rule()</code> + <code>jwq_route</code> query var + page templates</td>
-            <td>PHP attributes <code>#[Route('/bao-gia/...', name: '...')]</code> on Controllers</td>
-          </tr>
-          <tr>
-            <td><strong>Auth &amp; Google OIDC</strong></td>
-            <td><code>inc/auth/AuthFlow.php</code> + <code>WP_User</code> + transients + onboarding cookie</td>
-            <td><code>knpuniversity/oauth2-client-bundle</code> + <code>AbstractAuthenticator</code> + <code>Passport</code> + <code>UriSigner</code></td>
-          </tr>
-          <tr>
-            <td><strong>Department Gating</strong></td>
-            <td><code>jwcrm_enforce_department_access()</code> on <code>template_redirect</code> &amp; <code>admin_init</code></td>
-            <td><code>Department</code> backed enum + Session <code>ActiveDepartment</code> + Security Voters (<code>#[IsGranted]</code>)</td>
-          </tr>
-          <tr>
-            <td><strong>Database &amp; Queries</strong></td>
-            <td><code>$wpdb</code> prepared SQL, <code>wp_usermeta</code>, custom schema installer</td>
-            <td>Doctrine ORM Entities, Repositories, DQL, and Doctrine Migrations</td>
-          </tr>
-          <tr>
-            <td><strong>Views &amp; Interactivity</strong></td>
-            <td>PHP templates, <code>admin-ajax.php</code> (<code>jwq_*</code>), jQuery/vanilla JS</td>
-            <td>Twig templates + Symfony UX (<code>TwigComponent</code>, <code>LiveComponent</code>, Turbo, Stimulus)</td>
-          </tr>
-          <tr>
-            <td><strong>Config &amp; Secrets</strong></td>
-            <td><code>wp-config.php</code> constants + <code>wp_options</code></td>
-            <td><code>.env</code> / <code>.env.local</code> + <code>config/packages/*.yaml</code></td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+      <section>
+        <h2>2. Subsystem Mapping Table</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Concern</th>
+              <th>WordPress Source (<code>crm.benhvienjw.com</code>)</th>
+              <th>Symfony 7.4 Native Equivalent</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Entrypoint &amp; Boot</strong></td>
+              <td>
+                <code>wp-load.php</code> → <code>plugins_loaded</code> →
+                <code>Plugin::instance()-&gt;init()</code>
+              </td>
+              <td>
+                <code>public/index.php</code> (Symfony Runtime) →
+                <code>App\Kernel</code> (<code>MicroKernelTrait</code>)
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Dependency Injection</strong></td>
+              <td>
+                <code>Plugin::get_container()</code> manual factory &amp;
+                memoized array in <code>src/Plugin.php</code>
+              </td>
+              <td>
+                Compiled Service Container (<code>config/services.yaml</code>)
+                with constructor autowiring
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Hook Callbacks</strong></td>
+              <td>
+                <code>add_action('template_redirect', ...)</code>,
+                <code>add_filter(...)</code>
+              </td>
+              <td>
+                <code>EventDispatcher</code> + <code>#[AsEventListener]</code> /
+                <code>EventSubscriberInterface</code>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Routing</strong></td>
+              <td>
+                <code>add_rewrite_rule()</code> + <code>jwq_route</code> query
+                var + page templates
+              </td>
+              <td>
+                PHP attributes
+                <code>#[Route('/bao-gia/...', name: '...')]</code> on
+                Controllers
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Auth &amp; Google OIDC</strong></td>
+              <td>
+                <code>inc/auth/AuthFlow.php</code> + <code>WP_User</code> +
+                transients + onboarding cookie
+              </td>
+              <td>
+                <code>knpuniversity/oauth2-client-bundle</code> +
+                <code>AbstractAuthenticator</code> + <code>Passport</code> +
+                <code>UriSigner</code>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Department Gating</strong></td>
+              <td>
+                <code>jwcrm_enforce_department_access()</code> on
+                <code>template_redirect</code> &amp; <code>admin_init</code>
+              </td>
+              <td>
+                <code>Department</code> backed enum + Session
+                <code>ActiveDepartment</code> + Security Voters
+                (<code>#[IsGranted]</code>)
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Database &amp; Queries</strong></td>
+              <td>
+                <code>$wpdb</code> prepared SQL, <code>wp_usermeta</code>,
+                custom schema installer
+              </td>
+              <td>
+                Doctrine ORM Entities, Repositories, DQL, and Doctrine
+                Migrations
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Views &amp; Interactivity</strong></td>
+              <td>
+                PHP templates, <code>admin-ajax.php</code> (<code>jwq_*</code>),
+                jQuery/vanilla JS
+              </td>
+              <td>
+                Twig templates + Symfony UX (<code>TwigComponent</code>,
+                <code>LiveComponent</code>, Turbo, Stimulus)
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Config &amp; Secrets</strong></td>
+              <td>
+                <code>wp-config.php</code> constants + <code>wp_options</code>
+              </td>
+              <td>
+                <code>.env</code> / <code>.env.local</code> +
+                <code>config/packages/*.yaml</code>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
 
-    <section>
-      <h2>3. Canonical Domain Glossary</h2>
-      <p>Use these exact terms across Symfony entity names, enums, voters, templates, and tickets (sourced from <code>GLOSSARY.md</code>):</p>
-      <table>
-        <thead>
-          <tr>
-            <th>Term</th>
-            <th>Definition</th>
-            <th>Avoid</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>Staff Account</strong></td>
-            <td>Authenticated hospital employee identity. Google-provisioned accounts never auto-elevate to admin.</td>
-            <td>User, profile, member</td>
-          </tr>
-          <tr>
-            <td><strong>Department</strong></td>
-            <td>CRM workspace (<code>skincare</code>, <code>dentistry</code>, or <code>all</code>) scoping patient vs quotation access.</td>
-            <td>Division, unit, branch</td>
-          </tr>
-          <tr>
-            <td><strong>Active Department</strong></td>
-            <td>Session-scoped <code>Department</code> selected on sign-in by a multi-department <code>Staff Account</code>.</td>
-            <td>Current workspace, tab</td>
-          </tr>
-          <tr>
-            <td><strong>Google Link</strong></td>
-            <td>Permanent one-to-one binding between a <code>Staff Account</code> and one verified Google <code>sub</code>.</td>
-            <td>OAuth binding, social link</td>
-          </tr>
-          <tr>
-            <td><strong>Admin Verification</strong></td>
-            <td>Mandatory one-time approval/rejection sent to <code>benhvienjw@benhvienjw.vn</code> before first session.</td>
-            <td>Email confirmation, queue</td>
-          </tr>
-          <tr>
-            <td><strong>Onboarding</strong></td>
-            <td>Mandatory one-time post-approval confirmation to merge or finalize synced profile details.</td>
-            <td>First-login wizard, popup</td>
-          </tr>
-          <tr>
-            <td><strong>Region / Location</strong></td>
-            <td>Top-level demographic grouping (e.g., <code>TP. Hồ Chí Minh</code>) narrowing specific residence locations.</td>
-            <td>Province/district raw strings</td>
-          </tr>
-          <tr>
-            <td><strong>Lead Source</strong></td>
-            <td>Marketing or referral channel (e.g., Facebook, Google) through which a patient arrived.</td>
-            <td>Source code, channel tag</td>
-          </tr>
-          <tr>
-            <td><strong>Practitioner</strong></td>
-            <td>Doctor, Technician, or Sales Consultant recorded on a consultation (may lack a Staff Account).</td>
-            <td>Staff user, operator</td>
-          </tr>
-          <tr>
-            <td><strong>Treatment Service</strong></td>
-            <td>Clinical skincare procedure recommended or closed in a consultation (distinct from Quotation items).</td>
-            <td>Quotation item, price entry</td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+      <section>
+        <h2>3. Canonical Domain Glossary</h2>
+        <p>
+          Use these exact terms across Symfony entity names, enums, voters,
+          templates, and tickets (sourced from <code>GLOSSARY.md</code>):
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Term</th>
+              <th>Definition</th>
+              <th>Avoid</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Staff Account</strong></td>
+              <td>
+                Authenticated hospital employee identity. Google-provisioned
+                accounts never auto-elevate to admin.
+              </td>
+              <td>User, profile, member</td>
+            </tr>
+            <tr>
+              <td><strong>Department</strong></td>
+              <td>
+                CRM workspace (<code>skincare</code>, <code>dentistry</code>, or
+                <code>all</code>) scoping patient vs quotation access.
+              </td>
+              <td>Division, unit, branch</td>
+            </tr>
+            <tr>
+              <td><strong>Active Department</strong></td>
+              <td>
+                Session-scoped <code>Department</code> selected on sign-in by a
+                multi-department <code>Staff Account</code>.
+              </td>
+              <td>Current workspace, tab</td>
+            </tr>
+            <tr>
+              <td><strong>Google Link</strong></td>
+              <td>
+                Permanent one-to-one binding between a
+                <code>Staff Account</code> and one verified Google
+                <code>sub</code>.
+              </td>
+              <td>OAuth binding, social link</td>
+            </tr>
+            <tr>
+              <td><strong>Admin Verification</strong></td>
+              <td>
+                Mandatory one-time approval/rejection sent to
+                <code>benhvienjw@benhvienjw.vn</code> before first session.
+              </td>
+              <td>Email confirmation, queue</td>
+            </tr>
+            <tr>
+              <td><strong>Onboarding</strong></td>
+              <td>
+                Mandatory one-time post-approval confirmation to merge or
+                finalize synced profile details.
+              </td>
+              <td>First-login wizard, popup</td>
+            </tr>
+            <tr>
+              <td><strong>Region / Location</strong></td>
+              <td>
+                Top-level demographic grouping (e.g.,
+                <code>TP. Hồ Chí Minh</code>) narrowing specific residence
+                locations.
+              </td>
+              <td>Province/district raw strings</td>
+            </tr>
+            <tr>
+              <td><strong>Lead Source</strong></td>
+              <td>
+                Marketing or referral channel (e.g., Facebook, Google) through
+                which a patient arrived.
+              </td>
+              <td>Source code, channel tag</td>
+            </tr>
+            <tr>
+              <td><strong>Practitioner</strong></td>
+              <td>
+                Doctor, Technician, or Sales Consultant recorded on a
+                consultation (may lack a Staff Account).
+              </td>
+              <td>Staff user, operator</td>
+            </tr>
+            <tr>
+              <td><strong>Treatment Service</strong></td>
+              <td>
+                Clinical skincare procedure recommended or closed in a
+                consultation (distinct from Quotation items).
+              </td>
+              <td>Quotation item, price entry</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
 
-    <section>
-      <h2>4. Primary Official Sources</h2>
-      <ul>
-        <li><a href="https://symfony.com/doc/7.4/components/http_kernel.html" target="_blank" rel="noopener">The HttpKernel Component (Symfony 7.4)</a></li>
-        <li><a href="https://symfony.com/doc/7.4/service_container.html" target="_blank" rel="noopener">Service Container &amp; Autowiring (Symfony 7.4)</a></li>
-        <li><a href="https://symfony.com/doc/7.4/event_dispatcher.html" target="_blank" rel="noopener">Events and Event Listeners (Symfony 7.4)</a></li>
-        <li><a href="https://symfony.com/doc/7.4/security.html" target="_blank" rel="noopener">Symfony Security (Symfony 7.4)</a></li>
-      </ul>
-    </section>
-  </main>
-</body>
+      <section>
+        <h2>4. Primary Official Sources</h2>
+        <ul>
+          <li>
+            <a
+              href="https://symfony.com/doc/7.4/components/http_kernel.html"
+              target="_blank"
+              rel="noopener"
+              >The HttpKernel Component (Symfony 7.4)</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://symfony.com/doc/7.4/service_container.html"
+              target="_blank"
+              rel="noopener"
+              >Service Container &amp; Autowiring (Symfony 7.4)</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://symfony.com/doc/7.4/event_dispatcher.html"
+              target="_blank"
+              rel="noopener"
+              >Events and Event Listeners (Symfony 7.4)</a
+            >
+          </li>
+          <li>
+            <a
+              href="https://symfony.com/doc/7.4/security.html"
+              target="_blank"
+              rel="noopener"
+              >Symfony Security (Symfony 7.4)</a
+            >
+          </li>
+        </ul>
+      </section>
+    </main>
+  </body>
 </html>
