@@ -11,6 +11,10 @@
   Official docs on `services.yaml`, constructor injection, autowiring, autoconfiguration, and service tags. Use for: replacing custom WordPress singletons/container factories with Symfony DI.
 - [Events and Event Listeners (7.4)](https://symfony.com/doc/7.4/event_dispatcher.html)
   Primary guide for `EventDispatcher`, `EventSubscriberInterface`, and `#[AsEventListener]`. Use for: mapping WordPress `add_action`/`add_filter` hooks to Symfony lifecycle events.
+- [Controller (7.4)](https://symfony.com/doc/7.4/controller.html)
+  Official guide for `AbstractController`, `Response`, `JsonResponse`, and injecting services into controllers. Use for: Lesson 0002 and replacing WordPress AJAX/template endpoints.
+- [Routing (7.4)](https://symfony.com/doc/7.4/routing.html)
+  Official guide for PHP `#[Route]` attributes, route parameters, HTTP methods, and `debug:router`. Use for: Lesson 0002 and replacing `add_rewrite_rule()`/`wp_ajax_*`.
 - [Configuration & Environments (7.4)](https://symfony.com/doc/7.4/configuration.html)
   Covers `.env`, `config/packages/*.yaml`, parameters, and environment overrides. Use for: replacing `wp-config.php` constants and `wp_options`.
 

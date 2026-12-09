@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reference 02 — Service Container, Autowiring &amp; Controllers</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <nav class="course-nav no-print">
+        <div>
+          <span class="meta-pill">Reference 02</span>
+          <span>CRM Bệnh viện JW · Symfony 7.4</span>
+        </div>
+        <div>
+          <a href="./01-wp-to-symfony-architecture-map.html">← Reference 01</a>
+          ·
+          <a href="../lessons/0002-service-container-autowiring-and-controllers.html"
+            >Lesson 0002 →</a
+          >
+        </div>
+      </nav>
+
+      <header>
+        <h1>Service Container, Autowiring &amp; Controllers</h1>
+        <p class="subtitle">
+          Printable cheat sheet for <code>config/services.yaml</code>, stateless
+          DI design, PHP 8 <code>#[Route]</code> attributes, and
+          <code>AbstractController</code>.
+        </p>
+      </header>
+
+      <section>
+        <h2>1. Anatomy of <code>config/services.yaml</code></h2>
+        <pre><code>services:
+    _defaults:
+        autowire: true      # Inject dependencies by matching constructor type-hints
+        autoconfigure: true # Auto-tag controllers, commands, listeners, voters
+
+    App\:
+        resource: '../src/' # Every class in src/ becomes a private, shared service</code></pre>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Concept</th>
+              <th>What It Means in Symfony 7.4</th>
+              <th>WordPress CRM Equivalent</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Service</strong></td>
+              <td>Any PHP object managed by the container (repositories, calculators, mailers).</td>
+              <td>Objects constructed inside <code>Plugin::get_container()</code></td>
+            </tr>
+            <tr>
+              <td><strong>Shared (default)</strong></td>
+              <td>Instantiated at most once per kernel boot and reused across callers.</td>
+              <td>Memoized in <code>Plugin::$dept_containers</code> / <code>Plugin::$instance</code></td>
+            </tr>
+            <tr>
+              <td><strong>Autowiring</strong></td>
+              <td>Reads constructor parameter types and passes matching services automatically.</td>
+              <td>Manual <code>new QuotationCalculator($services, $groups)</code></td>
+            </tr>
+            <tr>
+              <td><strong>Autoconfigure</strong></td>
+              <td>Detects interfaces/attributes (<code>#[AsEventListener]</code>, <code>AbstractController</code>) and applies tags.</td>
+              <td>Calling <code>$controller-&gt;register()</code> during <code>plugins_loaded</code></td>
+            </tr>
+            <tr>
+              <td><strong>Private service</strong></td>
+              <td>Cannot be pulled via <code>$container-&gt;get()</code>; must be injected via constructor.</td>
+              <td>Private properties with no global getter</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>2. The Stateless Service Rule</h2>
+        <div class="callout">
+          <div class="callout-title">Critical Migration Rule</div>
+          <p style="margin-bottom: 0">
+            In <code>jw-quotation-crm</code>, repositories stored
+            <code>$dept</code> in their constructor
+            (<code>new ServiceRepository($resolved)</code>). In Symfony, services
+            are <strong>shared across the whole request lifecycle</strong> (and
+            across sub-requests or Worker mode). Keep domain services
+            <strong>stateless</strong>: pass <code>Department</code> as a method
+            argument or read it from a request-scoped context service.
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <h2>3. Controllers &amp; <code>#[Route]</code> Cheat Sheet</h2>
+        <pre><code>namespace App\Controller;
+
+use App\Service\DepartmentDirectory;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class StatusController extends AbstractController
+{
+    public function __construct(
+        private readonly DepartmentDirectory $departments,
+    ) {}
+
+    #[Route('/status', name: 'app_status', methods: ['GET'])]
+    public function index(): Response
+    {
+        return new Response('CRM ready: ' . count($this-&gt;departments-&gt;all()) . ' departments');
+    }
+
+    #[Route('/api/departments/{slug}', name: 'api_department_show', methods: ['GET'])]
+    public function show(string $slug): JsonResponse
+    {
+        return $this-&gt;json(['slug' =&gt; $slug]);
+    }
+}</code></pre>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Helper on <code>AbstractController</code></th>
+              <th>Returns</th>
+              <th>Replaces in WordPress</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>$this-&gt;render('path.html.twig', $vars)</code></td>
+              <td><code>Response</code> (HTML)</td>
+              <td><code>include</code> / <code>get_template_part()</code></td>
+            </tr>
+            <tr>
+              <td><code>$this-&gt;json($data, 200)</code></td>
+              <td><code>JsonResponse</code></td>
+              <td><code>wp_send_json_success($data)</code> (without <code>exit</code>)</td>
+            </tr>
+            <tr>
+              <td><code>$this-&gt;redirectToRoute('route_name')</code></td>
+              <td><code>RedirectResponse</code></td>
+              <td><code>wp_safe_redirect($url); exit;</code></td>
+            </tr>
+            <tr>
+              <td><code>$this-&gt;createNotFoundException()</code></td>
+              <td>Throws <code>NotFoundHttpException</code> (404)</td>
+              <td><code>$wp_query-&gt;set_404()</code></td>
+            </tr>
+            <tr>
+              <td><code>$this-&gt;denyAccessUnlessGranted(...)</code></td>
+              <td>Throws <code>AccessDeniedException</code> (403)</td>
+              <td><code>wp_die('...', 403)</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>4. Essential CLI Inspection Commands</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Command</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>php bin/console debug:autowiring</code></td>
+              <td>List every type-hint you can inject into a constructor or controller method.</td>
+            </tr>
+            <tr>
+              <td><code>php bin/console debug:autowiring logger</code></td>
+              <td>Filter autowirable interfaces/services matching a keyword.</td>
+            </tr>
+            <tr>
+              <td><code>php bin/console debug:container App\\</code></td>
+              <td>Inspect your own registered services, visibility, and tags.</td>
+            </tr>
+            <tr>
+              <td><code>php bin/console debug:router</code></td>
+              <td>List all registered routes, HTTP methods, and target controllers.</td>
+            </tr>
+            <tr>
+              <td><code>php bin/console router:match /status</code></td>
+              <td>Test which route and controller a URL path resolves to.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer class="lesson-footer no-print">
+        <p>
+          <a href="../lessons/0002-service-container-autowiring-and-controllers.html"
+            >← Back to Lesson 0002</a
+          >
+          ·
+          <a href="./01-wp-to-symfony-architecture-map.html"
+            >Reference 01: Architecture Map</a
+          >
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>

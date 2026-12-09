@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      Lesson 0002 — Service Container, Autowiring &amp; Controllers
+    </title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <nav class="course-nav no-print">
+        <div>
+          <span class="meta-pill">Lesson 0002</span>
+          <span class="meta-pill">~60 min</span>
+        </div>
+        <div>
+          <a href="./0001-symfony-boot-and-kernel-vs-wp-hooks.html"
+            >← Lesson 0001</a
+          >
+          ·
+          <a href="../reference/02-service-container-and-controllers.html"
+            >Reference 02: Container &amp; Controllers</a
+          >
+        </div>
+      </nav>
+
+      <header>
+        <h1>Service Container, Autowiring &amp; Controllers</h1>
+        <p class="subtitle">
+          Replacing <code>Plugin::get_container()</code> and
+          <code>wp_ajax_*</code> hooks with compiled autowiring, stateless
+          services, and PHP <code>#[Route]</code> controllers.
+        </p>
+      </header>
+
+      <div class="callout win">
+        <div class="callout-title">Today's Tangible Win</div>
+        <p style="margin-bottom: 0">
+          By the end of this lesson, you will build your first autowired domain
+          service (<code>DepartmentDirectory</code>) and controller
+          (<code>StatusController</code>) inside
+          <code>D:\symfony\crm-benhvienjw-symfony</code>, inspect how Symfony
+          wires them via <code>debug:container</code> and
+          <code>debug:router</code>, and verify live HTML and JSON responses.
+        </p>
+      </div>
+
+      <div class="callout source">
+        <div class="callout-title">Primary Sources</div>
+        <p style="margin-bottom: 0">
+          Read alongside
+          <a
+            href="https://symfony.com/doc/7.4/service_container.html"
+            target="_blank"
+            rel="noopener"
+            >Service Container &amp; Autowiring (Symfony 7.4)</a
+          >,
+          <a
+            href="https://symfony.com/doc/7.4/controller.html"
+            target="_blank"
+            rel="noopener"
+            >Controller (Symfony 7.4)</a
+          >, and
+          <a
+            href="https://symfony.com/doc/7.4/routing.html"
+            target="_blank"
+            rel="noopener"
+            >Routing (Symfony 7.4)</a
+          >.
+        </p>
+      </div>
+
+      <section>
+        <h2>1. From <code>Plugin::get_container()</code> to Autowiring</h2>
+        <p>
+          In <code>crm.benhvienjw.com</code>, you already avoided spaghetti
+          globals by building a manual container inside
+          <code>jw-quotation-crm/src/Plugin.php</code>:
+        </p>
+        <pre><code>// WordPress (jw-quotation-crm/src/Plugin.php)
+private function get_container( string $dept = '' ): array {
+    $resolved = '' !== $dept ? DepartmentContext::normalize( $dept ) : DepartmentContext::current();
+
+    if ( ! isset( $this-&gt;dept_containers[ $resolved ] ) ) {
+        $services   = new ServiceRepository( $resolved );
+        $groups     = new QuotationByGroupRepository( $resolved );
+        $quotations = new QuotationRepository( $resolved );
+        $calculator = new QuotationCalculator( $services, $groups );
+        $writer     = new QuotationWriter( $calculator, $quotations, $groups );
+
+        $this-&gt;dept_containers[ $resolved ] = array( ... );
+    }
+
+    return $this-&gt;dept_containers[ $resolved ];
+}</code></pre>
+
+        <p>
+          Look closely at what <code>Plugin::get_container()</code> had to do
+          manually:
+        </p>
+        <ul>
+          <li>
+            <strong>Wire dependencies by hand:</strong> whenever
+            <code>QuotationWriter</code> gained a new constructor argument, you
+            had to edit <code>Plugin.php</code>.
+          </li>
+          <li>
+            <strong>Cache instances manually:</strong> you maintained
+            <code>$this-&gt;dept_containers</code> and lazy-loaded
+            <code>PdfGenerator</code> with <code>if ( null === $this-&gt;pdf_generator )</code>.
+          </li>
+          <li>
+            <strong>Key containers by <code>$dept</code>:</strong> because
+            repositories stored <code>$resolved</code> in their constructor, you
+            needed one container instance per <code>Department</code>.
+          </li>
+        </ul>
+
+        <p>
+          Now open <code>config/services.yaml</code> in your Symfony 7.4 app.
+          Just six lines replace all of that manual factory code (<a
+            href="https://symfony.com/doc/7.4/service_container.html"
+            target="_blank"
+            rel="noopener"
+            >Service Container docs</a
+          >):
+        </p>
+        <pre><code># config/services.yaml
+services:
+    _defaults:
+        autowire: true      # Automatically injects dependencies in your services.
+        autoconfigure: true # Automatically registers services as commands, subscribers, etc.
+
+    App\:
+        resource: '../src/'</code></pre>
+
+        <div class="compare-grid">
+          <div class="compare-card wordpress">
+            <h4>WordPress Manual Container</h4>
+            <ul>
+              <li>
+                <strong>Wiring:</strong> You instantiate every dependency graph
+                in PHP inside <code>Plugin::get_container()</code>.
+              </li>
+              <li>
+                <strong>Cost:</strong> Runs in PHP at runtime on every request
+                when touched.
+              </li>
+              <li>
+                <strong>State trap:</strong> Services often hold request state
+                (like <code>$dept</code>) in constructors.
+              </li>
+            </ul>
+          </div>
+          <div class="compare-card symfony">
+            <h4>Symfony Compiled Container</h4>
+            <ul>
+              <li>
+                <strong>Wiring:</strong> Symfony reads PHP constructor
+                type-hints and wires the graph automatically.
+              </li>
+              <li>
+                <strong>Cost:</strong> Compiled once into cached PHP factory
+                methods in <code>var/cache/</code>; lazy by default.
+              </li>
+              <li>
+                <strong>Best practice:</strong> Services are
+                <strong>stateless shared singletons</strong>; pass per-request
+                data (like <code>Department</code>) to methods instead.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>2. How Routing &amp; Controllers Connect</h2>
+        <p>
+          In <code>crm.benhvienjw.com</code>, endpoints were wired in two places:
+          <code>AjaxController::register()</code> called
+          <code>add_action( 'wp_ajax_jwq_save_quotation', ... )</code>, while
+          page routes used WordPress rewrite rules and
+          <code>template_redirect</code>.
+        </p>
+        <p>
+          In Symfony 7.4, look at <code>config/routes.yaml</code>:
+        </p>
+        <pre><code># config/routes.yaml
+controllers:
+    resource: routing.controllers</code></pre>
+        <p>
+          That single directive tells Symfony's router to scan every class in
+          <code>src/Controller/</code> for PHP 8 <code>#[Route]</code>
+          attributes (<a
+            href="https://symfony.com/doc/7.4/routing.html"
+            target="_blank"
+            rel="noopener"
+            >Routing docs</a
+          >). Remember the <code>kernel.request</code> listeners you saw in
+          Lesson 0001? Here is how step #8 (<code>RouterListener</code>) hands
+          off to your controller:
+        </p>
+
+        <div class="diagram-box">
+          <svg
+            viewBox="0 0 820 155"
+            width="100%"
+            role="img"
+            aria-label="RouterListener to Autowired Controller flow"
+          >
+            <rect
+              x="12"
+              y="32"
+              width="175"
+              height="68"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="99"
+              y="56"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              1. RouterListener (32)
+            </text>
+            <text
+              x="99"
+              y="74"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Matches GET /status
+            </text>
+            <text
+              x="99"
+              y="89"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="9.5"
+              fill="#555"
+            >
+              _controller = StatusController
+            </text>
+
+            <line
+              x1="187"
+              y1="66"
+              x2="225"
+              y2="66"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr2)"
+            />
+
+            <rect
+              x="227"
+              y="32"
+              width="195"
+              height="68"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="324"
+              y="56"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              2. Service Container
+            </text>
+            <text
+              x="324"
+              y="74"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Autowires constructor args
+            </text>
+            <text
+              x="324"
+              y="89"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="9.5"
+              fill="#555"
+            >
+              new StatusController($dir)
+            </text>
+
+            <line
+              x1="422"
+              y1="66"
+              x2="460"
+              y2="66"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr2)"
+            />
+
+            <rect
+              x="462"
+              y="32"
+              width="175"
+              height="68"
+              rx="6"
+              fill="#f7f6ee"
+              stroke="#555"
+            />
+            <text
+              x="549"
+              y="56"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              3. Controller Method
+            </text>
+            <text
+              x="549"
+              y="74"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Resolves Request / params
+            </text>
+            <text
+              x="549"
+              y="89"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="9.5"
+              fill="#555"
+            >
+              Calls domain service
+            </text>
+
+            <line
+              x1="637"
+              y1="66"
+              x2="675"
+              y2="66"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr2)"
+            />
+
+            <rect
+              x="677"
+              y="32"
+              width="130"
+              height="68"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="742"
+              y="56"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              4. Response
+            </text>
+            <text
+              x="742"
+              y="74"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Response or
+            </text>
+            <text
+              x="742"
+              y="89"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              JsonResponse
+            </text>
+
+            <defs>
+              <marker
+                id="arr2"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#555" />
+              </marker>
+            </defs>
+          </svg>
+          <p class="diagram-caption">
+            Because <code>#[AsController]</code> is autoconfigured on
+            <code>AbstractController</code>, Symfony treats controllers as
+            services—meaning they get full constructor autowiring just like any
+            domain service.
+          </p>
+        </div>
+
+        <h3>Code Contrast: Ajax Endpoint vs Symfony Controller</h3>
+        <p>
+          Compare <code>AjaxController</code> in WordPress (which had to echo JSON
+          and <code>wp_die()</code> inside <code>wp_send_json_success()</code>)
+          with a Symfony <code>AbstractController</code> (<a
+            href="https://symfony.com/doc/7.4/controller.html"
+            target="_blank"
+            rel="noopener"
+            >Controller docs</a
+          >):
+        </p>
+        <pre><code>// Symfony 7.4 (src/Controller/StatusController.php)
+namespace App\Controller;
+
+use App\Service\DepartmentDirectory;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class StatusController extends AbstractController
+{
+    public function __construct(
+        private readonly DepartmentDirectory $departments,
+    ) {}
+
+    #[Route('/status', name: 'app_status', methods: ['GET'])]
+    public function index(): Response
+    {
+        return new Response(
+            sprintf('CRM ready (%d departments)', count($this-&gt;departments-&gt;all()))
+        );
+    }
+
+    #[Route('/api/departments/{slug}', name: 'api_department_show', methods: ['GET'])]
+    public function show(string $slug): JsonResponse
+    {
+        $dept = $this-&gt;departments-&gt;find($slug);
+        if (null === $dept) {
+            return $this-&gt;json(['error' =&gt; 'Unknown department'], Response::HTTP_NOT_FOUND);
+        }
+
+        return $this-&gt;json($dept);
+    }
+}</code></pre>
+        <p>
+          <strong>Notice two big wins:</strong> first,
+          <code>$this-&gt;json()</code> returns a <code>JsonResponse</code>
+          object without calling <code>exit</code>, so
+          <code>kernel.response</code> still runs. Second, route parameter
+          <code>{slug}</code> is automatically passed to
+          <code>show(string $slug)</code> by name!
+        </p>
+      </section>
+
+      <section>
+        <h2>3. Active Recall (Before Looking Back)</h2>
+        <div class="recall-box" data-recall>
+          <p>
+            <strong>Prompt:</strong> Without scrolling up, explain why copying
+            <code>new ServiceRepository($dept)</code> directly into Symfony's
+            autowired container would break or cause bugs, and how you should
+            refactor that constructor parameter instead.
+          </p>
+          <button type="button" class="btn" data-recall-toggle>
+            Check Your Recall
+          </button>
+          <div class="recall-answer">
+            <p style="margin-bottom: 0">
+              By default, Symfony services in <code>src/</code> are shared
+              singletons cached in the container, and autowiring cannot guess a
+              runtime string like <code>$dept</code>. Keep repositories
+              stateless—remove <code>$dept</code> from the constructor and pass
+              the <code>Department</code> (or read it from a request-scoped
+              context service) into repository methods instead.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>4. Retrieval Practice Quiz</h2>
+        <div class="quiz-container" data-quiz>
+          <div class="quiz-header">
+            <strong style="font-size: 1rem">Check Your Understanding</strong>
+            <span class="quiz-score" data-quiz-score></span>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="2"
+            data-explanation="autowire: true reads constructor type-hints and automatically resolves matching services from the compiled container."
+          >
+            <div class="quiz-prompt">
+              1. In <code>config/services.yaml</code>, what does setting
+              <code>autowire: true</code> under <code>_defaults</code> enable?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                Automatic database table schema migrations
+              </button>
+              <button type="button" class="quiz-option">
+                Automatic global helper function loading
+              </button>
+              <button type="button" class="quiz-option">
+                Automatic constructor dependency type injection
+              </button>
+              <button type="button" class="quiz-option">
+                Automatic template cache file clearing
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="0"
+            data-explanation="autoconfigure: true inspects interfaces and attributes (such as #[AsEventListener] or AbstractController) and applies the required container tags automatically."
+          >
+            <div class="quiz-prompt">
+              2. How does Symfony know to register a class with
+              <code>#[AsEventListener]</code> without an entry in
+              <code>services.yaml</code>?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                Autoconfigure reads attributes and tags
+              </button>
+              <button type="button" class="quiz-option">
+                WordPress scans plugins during init
+              </button>
+              <button type="button" class="quiz-option">
+                Composer runs hooks on requests
+              </button>
+              <button type="button" class="quiz-option">
+                PHP loads controllers before routing
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="3"
+            data-explanation="In config/routes.yaml, resource: routing.controllers scans classes in src/Controller/ for #[Route] attributes."
+          >
+            <div class="quiz-prompt">
+              3. Which file in your Symfony 7.4 app instructs the router to
+              discover <code>#[Route]</code> attributes on controllers?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                Inside the public index file
+              </button>
+              <button type="button" class="quiz-option">
+                Inside the kernel trait file
+              </button>
+              <button type="button" class="quiz-option">
+                Inside the composer lock file
+              </button>
+              <button type="button" class="quiz-option">
+                Inside the config routes file
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="1"
+            data-explanation="Returning $this->json() produces a JsonResponse object so kernel.response and kernel.terminate still run normally, unlike wp_send_json_success() which calls die()."
+          >
+            <div class="quiz-prompt">
+              4. Why is returning <code>$this-&gt;json($data)</code> better than
+              calling <code>wp_send_json_success($data)</code>?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                It skips routing and runs faster
+              </button>
+              <button type="button" class="quiz-option">
+                It preserves downstream response lifecycle events
+              </button>
+              <button type="button" class="quiz-option">
+                It skips security checks on controllers
+              </button>
+              <button type="button" class="quiz-option">
+                It creates database tables on demand
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div style="margin-top: 1rem">
+            <button type="button" class="btn" data-quiz-reset>
+              Reset Quiz
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>5. Hands-On Lab: Your First Autowired Service &amp; Controller</h2>
+        <p>
+          Build a small, stateless service and controller in
+          <code>D:\symfony\crm-benhvienjw-symfony</code>, then inspect how the
+          compiled container and router register them.
+        </p>
+
+        <h3>Step A — Create <code>src/Service/DepartmentDirectory.php</code></h3>
+        <pre><code>&lt;?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+final class DepartmentDirectory
+{
+    /**
+     * @return array&lt;string, array{slug: string, label: string}&gt;
+     */
+    public function all(): array
+    {
+        return [
+            'aesthetics' =&gt; ['slug' =&gt; 'aesthetics', 'label' =&gt; 'Phẫu thuật Thẩm mỹ'],
+            'dentistry'  =&gt; ['slug' =&gt; 'dentistry',  'label' =&gt; 'Nha khoa'],
+            'skincare'   =&gt; ['slug' =&gt; 'skincare',   'label' =&gt; 'Điều trị Da'],
+        ];
+    }
+
+    /**
+     * @return array{slug: string, label: string}|null
+     */
+    public function find(string $slug): ?array
+    {
+        return $this-&gt;all()[$slug] ?? null;
+    }
+}</code></pre>
+
+        <h3>Step B — Create <code>src/Controller/StatusController.php</code></h3>
+        <p>
+          Use the exact <code>StatusController</code> code from Section 2 (with
+          <code>#[Route('/status')]</code> and
+          <code>#[Route('/api/departments/{slug}')]</code>).
+        </p>
+
+        <h3>Step C — Inspect the Container &amp; Router</h3>
+        <pre><code>php bin/console debug:autowiring DepartmentDirectory
+php bin/console debug:container App\\
+php bin/console debug:router
+php bin/console router:match /api/departments/dentistry</code></pre>
+
+        <p>Track your progress:</p>
+        <div>
+          <ul
+            class="checklist"
+            data-checklist
+            data-checklist-key="crm-jw-lesson-0002"
+          >
+            <li>
+              <input type="checkbox" id="l2-step1" /><label for="l2-step1"
+                >Read <code>config/services.yaml</code> and
+                <code>config/routes.yaml</code> in your workspace.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="l2-step2" /><label for="l2-step2"
+                >Create <code>src/Service/DepartmentDirectory.php</code> with
+                stateless methods.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="l2-step3" /><label for="l2-step3"
+                >Create <code>src/Controller/StatusController.php</code>
+                injecting <code>DepartmentDirectory</code> via constructor
+                autowiring.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="l2-step4" /><label for="l2-step4"
+                >Run <code>debug:container App\\</code> and
+                <code>debug:router</code> to confirm Symfony discovered both
+                without manual config.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="l2-step5" /><label for="l2-step5"
+                >Visit <code>/status</code> and
+                <code>/api/departments/dentistry</code> via Symfony local server
+                and inspect the Web Profiler bar.</label
+              >
+            </li>
+          </ul>
+          <div class="checklist-progress" data-checklist-progress></div>
+        </div>
+      </section>
+
+      <footer class="lesson-footer">
+        <p>
+          <strong>Ask your teacher:</strong> Before moving on, reply in chat
+          with (1) why <code>TraceableFirewallListener</code> (priority
+          <code>8</code>) sits <em>after</em> <code>RouterListener</code>
+          (priority <code>32</code>) in your <code>kernel.request</code> output,
+          and (2) what <code>php bin/console debug:router</code> prints once you
+          add <code>StatusController</code>. Next up:
+          <strong
+            >Lesson 0003: Configuration, Environments &amp; Twig Templates</strong
+          >.
+        </p>
+        <p class="no-print">
+          <a href="./0001-symfony-boot-and-kernel-vs-wp-hooks.html"
+            >← Lesson 0001</a
+          >
+          ·
+          <a href="../reference/02-service-container-and-controllers.html"
+            >Reference 02: Container &amp; Controllers →</a
+          >
+        </p>
+      </footer>
+    </main>
+
+    <script src="../assets/quiz.js"></script>
+  </body>
+</html>
