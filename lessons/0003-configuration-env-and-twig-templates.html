@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      Lesson 0003 — Configuration, Environments &amp; Twig Templates
+    </title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <nav class="course-nav no-print">
+        <div>
+          <span class="meta-pill">Lesson 0003</span>
+          <span class="meta-pill">~60 min</span>
+        </div>
+        <div>
+          <a href="./0002-service-container-autowiring-and-controllers.html"
+            >← Lesson 0002</a
+          >
+          ·
+          <a href="../reference/03-config-env-and-twig.html"
+            >Reference 03: Config &amp; Twig</a
+          >
+        </div>
+      </nav>
+
+      <header>
+        <h1>Configuration, Environments &amp; Twig Templates</h1>
+        <p class="subtitle">
+          Replacing <code>wp-config.php</code>, <code>wp_options</code>, and
+          <code>get_header()</code>/<code>esc_html()</code> templates with
+          <code>.env</code> layering, YAML parameters, and auto-escaped Twig
+          inheritance.
+        </p>
+      </header>
+
+      <div class="callout win">
+        <div class="callout-title">Today's Tangible Win</div>
+        <p style="margin-bottom: 0">
+          By the end of this lesson, you will configure local environment
+          overrides in <code>.env.local</code>, inject a container parameter
+          into <code>StatusController</code> via <code>#[Autowire]</code>, and
+          upgrade <code>/status</code> from a raw string to a real inherited
+          Twig page (<code>templates/status/index.html.twig</code>) with
+          generated route links.
+        </p>
+      </div>
+
+      <div class="callout source">
+        <div class="callout-title">Primary Sources</div>
+        <p style="margin-bottom: 0">
+          Read alongside
+          <a
+            href="https://symfony.com/doc/7.4/configuration.html"
+            target="_blank"
+            rel="noopener"
+            >Configuration &amp; Environments (Symfony 7.4)</a
+          >
+          and
+          <a
+            href="https://symfony.com/doc/7.4/templates.html"
+            target="_blank"
+            rel="noopener"
+            >Creating and Using Templates (Symfony 7.4)</a
+          >.
+        </p>
+      </div>
+
+      <section>
+        <h2>1. From <code>wp-config.php</code> to <code>.env</code> &amp; YAML</h2>
+        <p>
+          In WordPress, runtime configuration lives in two places: PHP constants
+          in <code>wp-config.php</code> (which differs per server and is easy to
+          mis-edit) and database rows in <code>wp_options</code>.
+        </p>
+        <p>
+          Symfony separates <strong>application behavior</strong> (committed in
+          <code>config/packages/*.yaml</code>) from
+          <strong>infrastructure &amp; secrets</strong> (injected via
+          environment variables and <code>.env</code> files). Open
+          <code>.env</code> in your workspace—look at the precedence rules at
+          the top:
+        </p>
+        <pre><code># 1. .env                (committed defaults — NO real secrets!)
+# 2. .env.local          (gitignored local overrides on your machine)
+# 3. .env.$APP_ENV       (committed per-env defaults, e.g. .env.test)
+# 4. .env.$APP_ENV.local (gitignored per-env overrides)
+# 5. Real OS env vars    (always win in Docker / cPanel / CI)</code></pre>
+
+        <p>
+          Right now, line 36 of your <code>.env</code> defaults
+          <code>DATABASE_URL</code> to PostgreSQL and leaves
+          <code>APP_SECRET=</code> empty. Instead of editing committed
+          <code>.env</code>, you put machine-specific values (like your local
+          MariaDB URL or <code>APP_SECRET</code>) inside
+          <code>.env.local</code>, which <code>.gitignore</code> keeps out of
+          Git.
+        </p>
+
+        <h3>Environment Blocks (<code>when@test</code>, <code>when@prod</code>)</h3>
+        <p>
+          Open <code>config/packages/twig.yaml</code> and
+          <code>config/packages/framework.yaml</code> in your repo. Notice how
+          Symfony scopes overrides inside the same config file without
+          <code>if ( defined('WP_DEBUG') )</code> checks:
+        </p>
+        <pre><code># config/packages/twig.yaml
+twig:
+    file_name_pattern: '*.twig'
+
+when@test:
+    twig:
+        strict_variables: true</code></pre>
+        <p>
+          And when your PHP code needs a configured value (such as the hospital
+          brand name or a feature flag), define a parameter in
+          <code>config/services.yaml</code> and inject it cleanly with
+          <code>#[Autowire('%...%')]</code> instead of reading
+          <code>$_ENV</code> directly inside controllers:
+        </p>
+        <pre><code>// Inside a controller or service constructor
+public function __construct(
+    private readonly DepartmentDirectory $departments,
+    #[Autowire('%app.crm_name%')]
+    private readonly string $crmName,
+) {}</code></pre>
+      </section>
+
+      <section>
+        <h2>2. Twig 3 vs WordPress PHP Templates</h2>
+        <p>
+          In <code>crm.benhvienjw.com</code>, templates mixed PHP logic and raw
+          HTML: calling <code>get_header()</code> / <code>get_footer()</code>,
+          remembering <code>esc_html()</code> on every single echo, and
+          building URLs by concatenating strings onto <code>home_url()</code>.
+        </p>
+
+        <div class="compare-grid">
+          <div class="compare-card wordpress">
+            <h4>WordPress PHP Templates</h4>
+            <ul>
+              <li>
+                <strong>Escaping:</strong> Opt-in per expression—forgetting
+                <code>esc_html()</code> once creates an XSS bug.
+              </li>
+              <li>
+                <strong>Layouts:</strong> Top-down includes
+                (<code>get_header()</code> then <code>get_footer()</code>).
+              </li>
+              <li>
+                <strong>URLs:</strong> Hardcoded paths or
+                <code>admin_url('admin-ajax.php?action=...')</code>.
+              </li>
+            </ul>
+          </div>
+          <div class="compare-card symfony">
+            <h4>Symfony 7.4 Twig Templates</h4>
+            <ul>
+              <li>
+                <strong>Escaping:</strong> <strong>Auto-escaped by default</strong>;
+                <code>{{ variable }}</code> escapes HTML automatically.
+              </li>
+              <li>
+                <strong>Layouts:</strong> Bottom-up inheritance via
+                <code>{% extends 'base.html.twig' %}</code> and
+                <code>{% block body %}</code>.
+              </li>
+              <li>
+                <strong>URLs:</strong> Generated from route names via
+                <code>{{ path('api_department_show', {slug: dept.slug}) }}</code>.
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="diagram-box">
+          <svg
+            viewBox="0 0 820 155"
+            width="100%"
+            role="img"
+            aria-label="Controller render to Twig inheritance and auto-escaped Response"
+          >
+            <rect
+              x="12"
+              y="32"
+              width="195"
+              height="70"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="109"
+              y="55"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              1. StatusController
+            </text>
+            <text
+              x="109"
+              y="74"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="9.5"
+              fill="#555"
+            >
+              $this-&gt;render('status/index.html.twig',
+            </text>
+            <text
+              x="109"
+              y="89"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="9.5"
+              fill="#555"
+            >
+              ['departments' =&gt; ...])
+            </text>
+
+            <line
+              x1="207"
+              y1="67"
+              x2="245"
+              y2="67"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr3)"
+            />
+
+            <rect
+              x="247"
+              y="32"
+              width="205"
+              height="70"
+              rx="6"
+              fill="#f7f6ee"
+              stroke="#555"
+            />
+            <text
+              x="349"
+              y="55"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              2. Twig Inheritance
+            </text>
+            <text
+              x="349"
+              y="74"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Fills {% block body %} inside
+            </text>
+            <text
+              x="349"
+              y="89"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="9.5"
+              fill="#555"
+            >
+              templates/base.html.twig
+            </text>
+
+            <line
+              x1="452"
+              y1="67"
+              x2="490"
+              y2="67"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr3)"
+            />
+
+            <rect
+              x="492"
+              y="32"
+              width="165"
+              height="70"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="574"
+              y="55"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              3. Auto-Escaping
+            </text>
+            <text
+              x="574"
+              y="74"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              {{ ... }} escapes HTML;
+            </text>
+            <text
+              x="574"
+              y="89"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="9.5"
+              fill="#555"
+            >
+              path() builds URLs
+            </text>
+
+            <line
+              x1="657"
+              y1="67"
+              x2="690"
+              y2="67"
+              stroke="#555"
+              stroke-width="1.5"
+              marker-end="url(#arr3)"
+            />
+
+            <rect
+              x="692"
+              y="32"
+              width="115"
+              height="70"
+              rx="6"
+              fill="#eaf5ef"
+              stroke="#1e6b43"
+            />
+            <text
+              x="749"
+              y="55"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="11"
+              fill="#111"
+            >
+              4. Response
+            </text>
+            <text
+              x="749"
+              y="74"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              Compiled PHP
+            </text>
+            <text
+              x="749"
+              y="89"
+              text-anchor="middle"
+              font-family="sans-serif"
+              font-size="10"
+              fill="#555"
+            >
+              in var/cache/
+            </text>
+
+            <defs>
+              <marker
+                id="arr3"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#555" />
+              </marker>
+            </defs>
+          </svg>
+          <p class="diagram-caption">
+            <code>$this-&gt;render()</code> renders Twig into a standard
+            Symfony <code>Response</code>, so <code>kernel.response</code> and
+            the Web Profiler toolbar still attach automatically.
+          </p>
+        </div>
+
+        <p>
+          Look at <code>templates/base.html.twig</code> in your project: it
+          already defines <code>{% block title %}</code>,
+          <code>{% block stylesheets %}</code>,
+          <code>{% block javascripts %}</code>, and
+          <code>{% block body %}</code>. Any child template simply declares
+          <code>{% extends 'base.html.twig' %}</code> and overrides only the
+          blocks it needs!
+        </p>
+      </section>
+
+      <section>
+        <h2>3. Active Recall (Before Looking Back)</h2>
+        <div class="recall-box" data-recall>
+          <p>
+            <strong>Prompt:</strong> Without scrolling up, answer two things:
+            (1) Why should local database credentials and <code>APP_SECRET</code>
+            go in <code>.env.local</code> instead of <code>.env</code>? (2) If a
+            patient name contains <code>&lt;script&gt;</code>, why is
+            <code>{{ patient.name }}</code> safe in Twig even without calling
+            <code>esc_html()</code>?
+          </p>
+          <button type="button" class="btn" data-recall-toggle>
+            Check Your Recall
+          </button>
+          <div class="recall-answer">
+            <p style="margin-bottom: 0">
+              (1) <code>.env</code> is committed to Git as a shared template,
+              whereas <code>.env.local</code> is gitignored and overrides
+              <code>.env</code> on your machine without leaking secrets. (2)
+              Twig enables HTML auto-escaping by default on every
+              <code>{{ ... }}</code> output expression, converting special
+              characters like <code>&lt;</code> and <code>&gt;</code> into HTML
+              entities automatically.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>4. Retrieval Practice Quiz</h2>
+        <div class="quiz-container" data-quiz>
+          <div class="quiz-header">
+            <strong style="font-size: 1rem">Check Your Understanding</strong>
+            <span class="quiz-score" data-quiz-score></span>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="1"
+            data-explanation=".env.local is gitignored and loaded after .env, letting each developer override secrets or local DB URLs safely."
+          >
+            <div class="quiz-prompt">
+              1. Why does Symfony provide <code>.env.local</code> alongside the
+              committed <code>.env</code> file?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                It compiles all database tables automatically
+              </button>
+              <button type="button" class="quiz-option">
+                It overrides defaults without committing secrets
+              </button>
+              <button type="button" class="quiz-option">
+                It disables Twig template caching globally
+              </button>
+              <button type="button" class="quiz-option">
+                It deletes older environment variables permanently
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="3"
+            data-explanation="The when@test: key scopes YAML configuration so it only applies when APP_ENV is set to test (e.g., PHPUnit runs)."
+          >
+            <div class="quiz-prompt">
+              2. In <code>config/packages/twig.yaml</code>, when does the
+              <code>when@test: strict_variables: true</code> block take effect?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                Running commands in production mode
+              </button>
+              <button type="button" class="quiz-option">
+                Rendering JSON responses without Twig
+              </button>
+              <button type="button" class="quiz-option">
+                Serving local assets via Webpack
+              </button>
+              <button type="button" class="quiz-option">
+                Running under the test environment
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="0"
+            data-explanation="Unlike WordPress PHP templates where you must remember esc_html(), Twig auto-escapes {{ ... }} output for HTML by default."
+          >
+            <div class="quiz-prompt">
+              3. How does printing <code>{{ dept.label }}</code> in Twig prevent
+              XSS vulnerabilities by default?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                Twig auto-escapes HTML output by default
+              </button>
+              <button type="button" class="quiz-option">
+                Twig removes every HTML tag automatically
+              </button>
+              <button type="button" class="quiz-option">
+                Twig executes inline PHP inside templates
+              </button>
+              <button type="button" class="quiz-option">
+                Twig skips escaping inside loop blocks
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div
+            class="quiz-question"
+            data-question
+            data-answer="2"
+            data-explanation="path() looks up the route by its name (api_department_show) and fills route placeholders like {slug}, avoiding brittle hardcoded URLs."
+          >
+            <div class="quiz-prompt">
+              4. What does
+              <code>{{ path('api_department_show', {slug: dept.slug}) }}</code>
+              do inside a Twig template?
+            </div>
+            <div class="quiz-options">
+              <button type="button" class="quiz-option">
+                Executes the controller method immediately
+              </button>
+              <button type="button" class="quiz-option">
+                Validates database columns before rendering
+              </button>
+              <button type="button" class="quiz-option">
+                Generates URLs from route names
+              </button>
+              <button type="button" class="quiz-option">
+                Registers a new Symfony route
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div style="margin-top: 1rem">
+            <button type="button" class="btn" data-quiz-reset>
+              Reset Quiz
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>5. Hands-On Lab: Configure &amp; Render <code>/status</code> with Twig</h2>
+
+        <h3>Step A — Inspect &amp; Override Environment Config</h3>
+        <p>
+          Run <code>debug:dotenv</code> first, add a safe default
+          <code>CRM_NAME</code> to <code>.env</code> (so <code>test</code> and CI
+          always have a fallback, since <code>.env.local</code> is skipped in
+          <code>APP_ENV=test</code>), then override it in
+          <code>.env.local</code>:
+        </p>
+        <pre><code>symfony console debug:dotenv</code></pre>
+        <p>Append a safe default to <code>.env</code>:</p>
+        <pre><code>CRM_NAME="CRM Bệnh viện JW"</code></pre>
+        <p>Then create <code>.env.local</code> (never commit it) with:</p>
+        <pre><code>APP_SECRET=local-dev-secret-change-in-prod
+CRM_NAME="CRM Bệnh viện JW (Local)"</code></pre>
+
+        <h3>Step B — Bind a Parameter in <code>config/services.yaml</code></h3>
+        <p>Add a parameter under <code>parameters:</code> in <code>config/services.yaml</code>:</p>
+        <pre><code>parameters:
+    app.crm_name: '%env(string:CRM_NAME)%'</code></pre>
+
+        <h3>Step C — Create <code>templates/status/index.html.twig</code></h3>
+        <pre><code>{% extends 'base.html.twig' %}
+
+{% block title %}Status — {{ crmName }}{% endblock %}
+
+{% block body %}
+    &lt;main style="max-width: 720px; margin: 2rem auto; font-family: sans-serif;"&gt;
+        &lt;h1&gt;{{ crmName }}&lt;/h1&gt;
+        &lt;p&gt;Registered departments ({{ departments|length }}):&lt;/p&gt;
+        &lt;ul&gt;
+            {% for dept in departments %}
+                &lt;li&gt;
+                    &lt;strong&gt;{{ dept.label }}&lt;/strong&gt;
+                    —
+                    &lt;a href="{{ path('api_department_show', {slug: dept.slug}) }}"&gt;
+                        JSON API
+                    &lt;/a&gt;
+                &lt;/li&gt;
+            {% endfor %}
+        &lt;/ul&gt;
+    &lt;/main&gt;
+{% endblock %}</code></pre>
+
+        <h3>Step D — Update <code>StatusController</code> &amp; Lint</h3>
+        <p>
+          Inject <code>#[Autowire('%app.crm_name%')] private readonly string $crmName</code>
+          into <code>StatusController::__construct()</code> and update
+          <code>index()</code> to call
+          <code>$this-&gt;render('status/index.html.twig', ['crmName' =&gt; $this-&gt;crmName, 'departments' =&gt; $this-&gt;department-&gt;all()])</code>.
+          Then run:
+        </p>
+        <pre><code>symfony console debug:dotenv
+symfony console lint:twig templates
+symfony console debug:config twig
+symfony open:local --path=/status</code></pre>
+
+        <p>Track your progress:</p>
+        <div>
+          <ul
+            class="checklist"
+            data-checklist
+            data-checklist-key="crm-jw-lesson-0003"
+          >
+            <li>
+              <input type="checkbox" id="l3-step1" /><label for="l3-step1"
+                >Run <code>symfony console debug:dotenv</code> and create
+                <code>.env.local</code> with <code>APP_SECRET</code> and
+                <code>CRM_NAME</code>.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="l3-step2" /><label for="l3-step2"
+                >Define <code>app.crm_name</code> in
+                <code>config/services.yaml</code> and inject it into
+                <code>StatusController</code> with
+                <code>#[Autowire('%app.crm_name%')]</code>.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="l3-step3" /><label for="l3-step3"
+                >Create <code>templates/status/index.html.twig</code> extending
+                <code>base.html.twig</code> and using
+                <code>{{ path(...) }}</code>.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="l3-step4" /><label for="l3-step4"
+                >Update <code>StatusController::index()</code> to return
+                <code>$this-&gt;render(...)</code> and run
+                <code>symfony console lint:twig templates</code>.</label
+              >
+            </li>
+            <li>
+              <input type="checkbox" id="l3-step5" /><label for="l3-step5"
+                >Open <code>/status</code> in the browser, verify the Web
+                Profiler toolbar appears at the bottom, and click a generated
+                JSON API link.</label
+              >
+            </li>
+          </ul>
+          <div class="checklist-progress" data-checklist-progress></div>
+        </div>
+      </section>
+
+      <footer class="lesson-footer">
+        <p>
+          <strong>Ask your teacher:</strong> Anything unclear about
+          <code>.env</code> precedence, <code>#[Autowire('%...%')]</code>, or
+          Twig auto-escaping? Ask anytime! When you finish the lab, reply with
+          what <code>symfony console lint:twig templates</code> printed and one
+          thing you noticed in the Web Profiler toolbar on <code>/status</code>—then
+          we'll move to
+          <strong>Lesson 0004: Doctrine ORM, Entities &amp; Migrations</strong>.
+        </p>
+        <p class="no-print">
+          <a href="./0002-service-container-autowiring-and-controllers.html"
+            >← Lesson 0002</a
+          >
+          ·
+          <a href="../reference/03-config-env-and-twig.html"
+            >Reference 03: Config &amp; Twig →</a
+          >
+        </p>
+      </footer>
+    </main>
+
+    <script src="../assets/quiz.js"></script>
+  </body>
+</html>

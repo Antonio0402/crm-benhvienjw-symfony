@@ -1,0 +1,20 @@
+{% extends "base.html.twig" %}
+{% block title %}Status - {{ crmName }}{% endblock %}
+
+{% block body %}
+<main style="max-width: 720px; margin: 2rem auto; font-family: sans-serif;">
+    <h1>{{ crmName }}</h1>
+    <p>Registered departments ({{ departments|length }}):</p>
+    <ul>
+        {% for dept in departments %}
+            <li>
+                <strong>{{ dept.label }}</strong>
+                —
+                <a href="{{ path('api_department_show', {slug: dept.slug}) }}">
+                    JSON API
+                </a>
+            </li>
+        {% endfor %}
+    </ul>
+</main>
+{% endblock %}

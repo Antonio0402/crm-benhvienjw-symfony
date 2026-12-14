@@ -16,7 +16,9 @@
 - [Routing (7.4)](https://symfony.com/doc/7.4/routing.html)
   Official guide for PHP `#[Route]` attributes, route parameters, HTTP methods, and `debug:router`. Use for: Lesson 0002 and replacing `add_rewrite_rule()`/`wp_ajax_*`.
 - [Configuration & Environments (7.4)](https://symfony.com/doc/7.4/configuration.html)
-  Covers `.env`, `config/packages/*.yaml`, parameters, and environment overrides. Use for: replacing `wp-config.php` constants and `wp_options`.
+  Covers `.env`, `config/packages/*.yaml`, parameters, and environment overrides. Use for: Lesson 0003 and replacing `wp-config.php` constants and `wp_options`.
+- [Creating and Using Templates (7.4)](https://symfony.com/doc/7.4/templates.html)
+  Official guide for Twig syntax, template inheritance (`base.html.twig`), auto-escaping, and rendering from `AbstractController`. Use for: Lesson 0003 and replacing WordPress PHP template files.
 
 ### Security, Doctrine, Twig & Symfony UX
 - [Symfony Security (7.4)](https://symfony.com/doc/7.4/security.html)

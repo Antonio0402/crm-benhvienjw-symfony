@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reference 03 — Configuration, Environments &amp; Twig</title>
+    <link rel="stylesheet" href="../assets/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <nav class="course-nav no-print">
+        <div>
+          <span class="meta-pill">Reference 03</span>
+          <span>CRM Bệnh viện JW · Symfony 7.4</span>
+        </div>
+        <div>
+          <a href="./02-service-container-and-controllers.html"
+            >← Reference 02</a
+          >
+          ·
+          <a href="../lessons/0003-configuration-env-and-twig-templates.html"
+            >Lesson 0003 →</a
+          >
+        </div>
+      </nav>
+
+      <header>
+        <h1>Configuration, Environments &amp; Twig</h1>
+        <p class="subtitle">
+          Quick-reference sheet for Symfony's <code>.env</code> precedence,
+          <code>config/packages/*.yaml</code>, <code>#[Autowire]</code>
+          parameters, and Twig 3 templates.
+        </p>
+      </header>
+
+      <section>
+        <h2>1. The <code>.env</code> Precedence Cascade</h2>
+        <p>
+          Symfony loads environment files in order (each file overrides earlier
+          ones), and real OS/server environment variables always win:
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>File / Source</th>
+              <th>Committed to Git?</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td><code>.env</code></td>
+              <td>Yes</td>
+              <td>Safe defaults and documented keys (never real secrets).</td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td><code>.env.local</code></td>
+              <td><strong>No</strong> (gitignored)</td>
+              <td>Developer machine overrides (<code>APP_SECRET</code>, local MariaDB <code>DATABASE_URL</code>).</td>
+            </tr>
+            <tr>
+              <td>3</td>
+              <td><code>.env.$APP_ENV</code> (e.g. <code>.env.test</code>)</td>
+              <td>Yes</td>
+              <td>Shared defaults for a specific environment (<code>dev</code>, <code>test</code>, <code>prod</code>).</td>
+            </tr>
+            <tr>
+              <td>4</td>
+              <td><code>.env.$APP_ENV.local</code></td>
+              <td><strong>No</strong> (gitignored)</td>
+              <td>Machine-specific overrides for one environment.</td>
+            </tr>
+            <tr>
+              <td>5</td>
+              <td>Real env vars (Docker, cPanel, shell)</td>
+              <td>N/A</td>
+              <td>Highest precedence in production and CI.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>2. Parameters &amp; Environment Blocks in YAML</h2>
+        <pre><code># config/services.yaml
+parameters:
+    app.crm_name: 'CRM Bệnh viện JW'
+    app.default_department: '%env(default:app.fallback_dept:CRM_DEFAULT_DEPT)%'</code></pre>
+        <pre><code># Inject a parameter directly into a service or controller
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+
+public function __construct(
+    #[Autowire('%app.crm_name%')]
+    private readonly string $crmName,
+) {}</code></pre>
+        <p>
+          Environment-specific overrides live at the bottom of
+          <code>config/packages/*.yaml</code> using <code>when@dev</code>,
+          <code>when@test</code>, or <code>when@prod</code> (just like
+          <code>when@test:</code> in <code>config/packages/twig.yaml</code>).
+        </p>
+      </section>
+
+      <section>
+        <h2>3. Twig 3 Essentials vs WordPress PHP Templates</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>WordPress Theme PHP</th>
+              <th>Symfony Twig 3</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Print escaped text</strong></td>
+              <td><code>&lt;?php echo esc_html( $label ); ?&gt;</code></td>
+              <td><code>{{ label }}</code> (auto-escaped for HTML!)</td>
+            </tr>
+            <tr>
+              <td><strong>Print raw trusted HTML</strong></td>
+              <td><code>&lt;?php echo wp_kses_post( $html ); ?&gt;</code></td>
+              <td><code>{{ html|raw }}</code> (only for sanitized HTML)</td>
+            </tr>
+            <tr>
+              <td><strong>Condition / loop</strong></td>
+              <td><code>&lt;?php foreach ( $depts as $d ) : ?&gt;</code></td>
+              <td><code>{% for d in depts %} ... {% endfor %}</code></td>
+            </tr>
+            <tr>
+              <td><strong>Comment</strong></td>
+              <td><code>&lt;?php // hidden note ?&gt;</code></td>
+              <td><code>{# hidden note #}</code> (never sent to browser)</td>
+            </tr>
+            <tr>
+              <td><strong>Layout wrapper</strong></td>
+              <td><code>get_header()</code> / <code>get_footer()</code></td>
+              <td><code>{% extends 'base.html.twig' %}</code> + <code>{% block body %}</code></td>
+            </tr>
+            <tr>
+              <td><strong>Build internal URL</strong></td>
+              <td><code>esc_url( home_url( '/bao-gia/' ) )</code></td>
+              <td><code>{{ path('api_department_show', {slug: d.slug}) }}</code></td>
+            </tr>
+            <tr>
+              <td><strong>Request / User context</strong></td>
+              <td><code>wp_get_current_user()</code></td>
+              <td><code>app.user</code>, <code>app.request</code>, <code>app.flashes</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>4. CLI Inspection &amp; Linting Commands</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Command</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>symfony console debug:dotenv</code></td>
+              <td>See which <code>.env*</code> files loaded and the final value of each variable.</td>
+            </tr>
+            <tr>
+              <td><code>symfony console debug:config twig</code></td>
+              <td>Inspect the merged YAML configuration for Twig (or any bundle).</td>
+            </tr>
+            <tr>
+              <td><code>symfony console debug:container --parameters</code></td>
+              <td>List all compiled container parameters (including <code>app.*</code>).</td>
+            </tr>
+            <tr>
+              <td><code>symfony console lint:twig templates</code></td>
+              <td>Syntax-check every Twig template in CI or before committing.</td>
+            </tr>
+            <tr>
+              <td><code>symfony console debug:twig</code></td>
+              <td>List all available Twig functions, filters, tests, and globals.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer class="lesson-footer no-print">
+        <p>
+          <a href="../lessons/0003-configuration-env-and-twig-templates.html"
+            >← Back to Lesson 0003</a
+          >
+          ·
+          <a href="./02-service-container-and-controllers.html"
+            >Reference 02: Container &amp; Controllers</a
+          >
+        </p>
+      </footer>
+    </main>
+  </body>
+</html>
